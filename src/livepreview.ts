@@ -277,9 +277,22 @@ export const livePreview = ViewPlugin.fromClass(
 // --- Hover popup for variable references ----------------------------------
 // The value block for one definition: a mini chart for distributions, or the
 // formatted scalar/other value.
+function unitSpan(unit: NonNullable<Extract<LineResult, { kind: "number" }>["unit"]>): HTMLElement {
+  const span = document.createElement("span");
+  if (unit.conflict) {
+    span.className = "sq-popup-unit conflict";
+    span.textContent = "⚠ " + unit.conflict;
+  } else {
+    span.className = "sq-popup-unit " + (unit.declared ? "declared" : "inferred");
+    span.textContent = unit.text;
+  }
+  return span;
+}
+
 function valueBlock(def: VarDef): HTMLElement {
   const block = document.createElement("div");
   block.className = "sq-popup-block";
+  const unit = def.value.kind === "number" || def.value.kind === "dist" ? def.value.unit : undefined;
   if (def.dist) {
     block.appendChild(distChartSvg(def.dist, 42));
     const stat = document.createElement("div");
@@ -287,11 +300,13 @@ function valueBlock(def: VarDef): HTMLElement {
     stat.textContent = `mean ${compactNumber(def.dist.mean)} · 90% ${compactNumber(
       def.dist.p5
     )}–${compactNumber(def.dist.p95)}`;
+    if (unit) stat.appendChild(unitSpan(unit));
     block.appendChild(stat);
   } else {
     const v = document.createElement("div");
     v.className = "sq-popup-value";
     v.textContent = def.value.kind !== "empty" ? formatResult(def.value) : "—";
+    if (unit) v.appendChild(unitSpan(unit));
     block.appendChild(v);
   }
   return block;

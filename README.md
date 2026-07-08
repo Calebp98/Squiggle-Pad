@@ -53,7 +53,10 @@ npm test           # vitest: line classification, formatting, full eval pipeline
   math — `×` multiplies, `/` divides, `+`/`-` require a match — so
   `food_per_day = food / days` infers `$/day`. Declared units show in dark blue,
   inferred units in light blue, and dimensional conflicts (e.g. `$ + day`) are
-  flagged. Annotations are stripped before evaluation, so values are unaffected.
+  flagged. Units also appear in the hover popup for a variable. A **units**
+  checkbox in the status bar turns the whole display on/off (remembered across
+  sessions). Annotations are stripped before evaluation, so values are
+  unaffected either way.
 - **Copy with results** (button in the status bar) copies the note as plain
   markdown with each computed value inlined in a `{{= … }}` marker — paste it
   into Google Docs, email, etc. and readers without the app still see the

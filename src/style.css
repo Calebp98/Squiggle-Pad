@@ -275,6 +275,22 @@ body {
   margin-bottom: 2px;
 }
 
+.sq-popup-unit {
+  margin-left: 6px;
+}
+.sq-popup-unit.declared {
+  color: #16389c;
+  font-weight: 600;
+}
+.sq-popup-unit.inferred {
+  color: #7aa6e6;
+}
+.sq-popup-unit.conflict {
+  background: var(--fg);
+  color: var(--bg);
+  padding: 0 4px;
+}
+
 .sq-popup-block + .sq-popup-label {
   border-top: 1px solid var(--faint);
   padding-top: 6px;
@@ -435,6 +451,12 @@ body {
   justify-content: space-between;
 }
 
+.statusbar-left {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
 #copy-md {
   font-family: var(--font-mono);
   font-size: 11px;
@@ -448,4 +470,19 @@ body {
 #copy-md:hover {
   background: var(--fg);
   color: var(--bg);
+}
+
+#units-label {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--fg);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+#units-toggle {
+  accent-color: #16389c;
+  cursor: pointer;
 }

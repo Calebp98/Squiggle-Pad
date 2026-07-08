@@ -120,7 +120,11 @@ function firstLineOf(message: string): string {
   return line.length > 120 ? line.slice(0, 119) + "…" : line;
 }
 
-export async function evaluate(text: string, env: Env = DEFAULT_ENV): Promise<EvalOutput> {
+export async function evaluate(
+  text: string,
+  env: Env = DEFAULT_ENV,
+  showUnits = true
+): Promise<EvalOutput> {
   // Strip our `:unit` annotations before anything squiggle touches. For notes
   // without annotations this is a no-op, so behaviour is unchanged.
   const annotations = text.split("\n").map(stripAnnotations);
@@ -176,19 +180,21 @@ export async function evaluate(text: string, env: Env = DEFAULT_ENV): Promise<Ev
     if (res.kind === "dist") res.distType = distFamily(line.text, res.p5);
 
     // Unit inference for this line, using units defined on earlier lines.
-    const anno = annotations[line.index];
-    const u = inferLineUnit({
-      clean: anno.clean,
-      isStatement: line.kind === "statement",
-      literals: anno.literals,
-      declaredUnit: anno.declaredUnit,
-      env: unitEnv,
-    });
-    if (line.kind === "statement") unitEnv.set(line.bindingKey, u.unit);
-    if (res.kind === "number" || res.kind === "dist") {
-      const unitText = formatUnit(u.unit);
-      if (u.conflict) res.unit = { text: unitText, declared: u.declared, conflict: u.conflict };
-      else if (unitText) res.unit = { text: unitText, declared: u.declared };
+    if (showUnits) {
+      const anno = annotations[line.index];
+      const u = inferLineUnit({
+        clean: anno.clean,
+        isStatement: line.kind === "statement",
+        literals: anno.literals,
+        declaredUnit: anno.declaredUnit,
+        env: unitEnv,
+      });
+      if (line.kind === "statement") unitEnv.set(line.bindingKey, u.unit);
+      if (res.kind === "number" || res.kind === "dist") {
+        const unitText = formatUnit(u.unit);
+        if (u.conflict) res.unit = { text: unitText, declared: u.declared, conflict: u.conflict };
+        else if (unitText) res.unit = { text: unitText, declared: u.declared };
+      }
     }
 
     results.push(res);

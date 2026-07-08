@@ -39,6 +39,7 @@ export interface VarDef {
 export interface EvalRequest {
   generation: number;
   text: string;
+  showUnits: boolean;
 }
 
 export interface EvalResponse {
