@@ -1,9 +1,16 @@
 // Shared types that cross the worker boundary. Must be plain, structured-cloneable data.
 
+// An inferred or declared unit for display next to a value.
+export interface UnitInfo {
+  text: string; // formatted unit, e.g. "$/day"
+  declared: boolean; // true if explicitly annotated, false if inferred
+  conflict?: string; // set when a dimensional conflict was detected
+}
+
 export type LineResult =
   | { kind: "empty" }
-  | { kind: "number"; value: number }
-  | { kind: "dist"; mean: number; p5: number; p95: number; sparkline: string; distType?: string }
+  | { kind: "number"; value: number; unit?: UnitInfo }
+  | { kind: "dist"; mean: number; p5: number; p95: number; sparkline: string; distType?: string; unit?: UnitInfo }
   | { kind: "bool"; value: boolean }
   | { kind: "string"; value: string }
   | { kind: "other"; text: string }

@@ -48,6 +48,12 @@ npm test           # vitest: line classification, formatting, full eval pipeline
   **Baskerville**; formula lines stay monospace.
 - **Cmd/Ctrl+K** inserts a markdown link (wrapping the selection as the link
   text); **Cmd/Ctrl+click** a rendered link to open it in a new tab.
+- **Units & type inference.** Annotate a variable with a unit (`flights:$ = 300 to 600`,
+  `days:day = 7`) or tag a literal (`10:$/day`). Units then propagate through the
+  math — `×` multiplies, `/` divides, `+`/`-` require a match — so
+  `food_per_day = food / days` infers `$/day`. Declared units show in dark blue,
+  inferred units in light blue, and dimensional conflicts (e.g. `$ + day`) are
+  flagged. Annotations are stripped before evaluation, so values are unaffected.
 - **Copy with results** (button in the status bar) copies the note as plain
   markdown with each computed value inlined in a `{{= … }}` marker — paste it
   into Google Docs, email, etc. and readers without the app still see the

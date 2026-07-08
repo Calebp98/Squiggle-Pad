@@ -321,6 +321,23 @@ body {
   padding: 0 5px;
 }
 
+/* Units: declared (annotated) in dark blue, inferred in light blue. */
+.cm-unit-declared {
+  margin-left: 6px;
+  color: #16389c;
+  font-weight: 600;
+}
+.cm-unit-inferred {
+  margin-left: 6px;
+  color: #7aa6e6;
+}
+.cm-unit-conflict {
+  margin-left: 6px;
+  background: var(--fg);
+  color: var(--bg);
+  padding: 0 5px;
+}
+
 /* --- Distributions bar -------------------------------------------------- */
 .distbar {
   width: var(--distbar-w);
