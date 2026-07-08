@@ -42,6 +42,13 @@ export interface EvalRequest {
   showUnits: boolean;
 }
 
+// The value of an inline `=expr` embedded in a prose line.
+export interface InlineResult {
+  line: number; // 0-based line index
+  index: number; // k-th inline expression on that line
+  result: LineResult;
+}
+
 export interface EvalResponse {
   generation: number;
   // One entry per note line, aligned by index. `null` means nothing to show.
@@ -50,4 +57,6 @@ export interface EvalResponse {
   distributions: DistSummary[];
   // Every variable assignment, in document order — powers the hover popups.
   varDefs: VarDef[];
+  // Values of inline `=expr` spans embedded in prose.
+  inlineResults: InlineResult[];
 }

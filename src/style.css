@@ -238,6 +238,13 @@ body {
   font-size: 14px;
 }
 
+/* Inline `=expr` computed value woven into prose */
+.cm-inline-result {
+  font-family: var(--font-mono);
+  font-weight: 600;
+  border-bottom: 1px dotted var(--muted);
+}
+
 /* Variable references in prose */
 .cm-varref {
   text-decoration: underline dotted var(--muted);

@@ -18,8 +18,8 @@ import {
 import { stripAnnotations } from "./annotations";
 import { distChartSvg } from "./distpanel";
 import { compactNumber, formatResult } from "./format";
-import { classifyLines } from "./program";
-import type { LineResult, VarDef } from "./types";
+import { classifyLines, findInlineExprs } from "./program";
+import type { InlineResult, LineResult, VarDef } from "./types";
 
 // Classify against annotation-stripped text (so `flights:$ = …` is recognised as
 // squiggle), but keep line indices aligned with the raw document for positioning.
@@ -46,6 +46,16 @@ export const varDefsField = StateField.define<VarDef[]>({
   create: () => [],
   update(value, tr) {
     for (const e of tr.effects) if (e.is(setVarDefs)) return e.value;
+    return value;
+  },
+});
+
+export const setInline = StateEffect.define<InlineResult[]>();
+
+export const inlineField = StateField.define<InlineResult[]>({
+  create: () => [],
+  update(value, tr) {
+    for (const e of tr.effects) if (e.is(setInline)) return e.value;
     return value;
   },
 });
@@ -103,6 +113,25 @@ class ResultWidget extends WidgetType {
   }
 }
 
+// The computed value of an inline `=expr`, shown in place of the raw span.
+class InlineResultWidget extends WidgetType {
+  constructor(private readonly res: LineResult) {
+    super();
+  }
+  eq(other: InlineResultWidget): boolean {
+    return JSON.stringify(this.res) === JSON.stringify(other.res);
+  }
+  toDOM(): HTMLElement {
+    const span = document.createElement("span");
+    span.className = "cm-inline-result";
+    span.textContent = formatResult(this.res);
+    return span;
+  }
+  ignoreEvent(): boolean {
+    return true;
+  }
+}
+
 // A bullet glyph that replaces a `-`/`*` list marker in preview mode.
 class BulletWidget extends WidgetType {
   eq(): boolean {
@@ -150,6 +179,28 @@ function buildDecorations(view: EditorView): DecorationSet {
     if (to > from) deco.push(Decoration.replace({}).range(from, to));
   };
 
+  // Inline `=expr` spans in prose, with their computed values.
+  const inline = state.field(inlineField);
+  const inlineByKey = new Map<string, LineResult>();
+  for (const ir of inline) inlineByKey.set(`${ir.line}:${ir.index}`, ir.result);
+  const evalSpans: { from: number; to: number; active: boolean; result?: LineResult }[] = [];
+  for (const c of classified) {
+    if (c.kind !== "prose") continue;
+    const rawLine = doc.line(c.index + 1);
+    const activeHere = active.has(c.index + 1);
+    findInlineExprs(rawLine.text).forEach((s, k) => {
+      evalSpans.push({
+        from: rawLine.from + s.start,
+        to: rawLine.from + s.end,
+        active: activeHere,
+        result: inlineByKey.get(`${c.index}:${k}`),
+      });
+    });
+  }
+  const inEvalSpan = (pos: number): boolean => evalSpans.some((s) => pos >= s.from && pos < s.to);
+  const inReplacedSpan = (pos: number): boolean =>
+    evalSpans.some((s) => !s.active && s.result && pos >= s.from && pos < s.to);
+
   // Squiggle lines: monospace styling + inline result widget.
   for (const c of classified) {
     if (c.kind === "prose") continue;
@@ -179,7 +230,7 @@ function buildDecorations(view: EditorView): DecorationSet {
       let m: RegExpExecArray | null;
       while ((m = re.exec(rawLine.text))) {
         const def = firstDef.get(m[0]);
-        if (def !== undefined && def < c.index) {
+        if (def !== undefined && def < c.index && !inEvalSpan(lineFrom + m.index)) {
           deco.push(
             Decoration.mark({ class: "cm-varref" }).range(
               lineFrom + m.index,
@@ -191,11 +242,19 @@ function buildDecorations(view: EditorView): DecorationSet {
     }
   }
 
+  // Replace inactive inline `=expr` spans with their computed value.
+  for (const s of evalSpans) {
+    if (!s.active && s.result) {
+      deco.push(Decoration.replace({ widget: new InlineResultWidget(s.result) }).range(s.from, s.to));
+    }
+  }
+
   // Markdown formatting.
   syntaxTree(state).iterate({
     enter: (node) => {
       const line1 = doc.lineAt(node.from).number;
       if (squiggleLine(line1)) return; // code line — leave it alone
+      if (inReplacedSpan(node.from)) return; // handled by the inline-result widget
       const activeHere = active.has(line1);
       const name = node.name;
 
@@ -259,7 +318,8 @@ export const livePreview = ViewPlugin.fromClass(
     update(update: ViewUpdate): void {
       const changed =
         update.startState.field(resultsField, false) !== update.state.field(resultsField, false) ||
-        update.startState.field(varDefsField, false) !== update.state.field(varDefsField, false);
+        update.startState.field(varDefsField, false) !== update.state.field(varDefsField, false) ||
+        update.startState.field(inlineField, false) !== update.state.field(inlineField, false);
       if (
         update.docChanged ||
         update.selectionSet ||

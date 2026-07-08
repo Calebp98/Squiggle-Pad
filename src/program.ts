@@ -68,11 +68,20 @@ export function classifyLines(text: string): ClassifiedLine[] {
  */
 export function assembleProgram(
   lines: ClassifiedLine[],
-  excluded: ReadonlySet<number> = new Set()
+  excluded: ReadonlySet<number> = new Set(),
+  inlineExprs: ReadonlyMap<number, string[]> = new Map()
 ): string {
   return lines
     .map((line) => {
-      if (excluded.has(line.index) || line.kind === "prose") return "";
+      if (excluded.has(line.index)) return "";
+      if (line.kind === "prose") {
+        // Prose can host inline `=expr` spans; evaluate them at this line's slot
+        // so they see variables defined above (1:1 line mapping preserved).
+        const exprs = inlineExprs.get(line.index);
+        return exprs && exprs.length
+          ? exprs.map((e, k) => `_e${line.index}_${k} = (${e})`).join("; ")
+          : "";
+      }
       if (line.kind === "statement") {
         // Emit verbatim, then snapshot the variable's value at this line into a
         // synthetic `_v{i}` binding (via `;`) so we can show the value *at this
@@ -92,4 +101,23 @@ export function assembleProgram(
 // decide whether a compile error should be shown or silently demoted to prose.
 export function looksLikeMath(text: string): boolean {
   return /[0-9=]|[-+*/^]|\bto\b/.test(text);
+}
+
+// Inline evaluated expressions embedded in prose: `` `=expr` ``.
+const INLINE_RE = /`=([^`\n]+)`/g;
+
+export interface InlineExpr {
+  expr: string;
+  start: number; // offset of the opening backtick within the line
+  end: number; // offset just past the closing backtick
+}
+
+export function findInlineExprs(text: string): InlineExpr[] {
+  const out: InlineExpr[] = [];
+  const re = new RegExp(INLINE_RE.source, "g");
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(text))) {
+    out.push({ expr: m[1].trim(), start: m.index, end: m.index + m[0].length });
+  }
+  return out;
 }
