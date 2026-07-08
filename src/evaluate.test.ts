@@ -13,16 +13,18 @@ describe("evaluate", () => {
       "total = flights + hotel",
     ].join("\n");
 
-    const r = await evaluate(note);
-    expect(r[0]).toBeNull(); // header
-    expect(r[1]?.kind).toBe("dist"); // flights
-    expect(r[2]).toMatchObject({ kind: "number", value: 480 }); // hotel
-    expect(r[3]).toBeNull(); // prose
-    expect(r[4]?.kind).toBe("dist"); // total uses earlier vars
+    const { results } = await evaluate(note);
+    expect(results[0]).toBeNull(); // header
+    expect(results[1]?.kind).toBe("dist"); // flights
+    expect(results[2]).toMatchObject({ kind: "number", value: 480 }); // hotel
+    expect(results[3]).toBeNull(); // prose
+    expect(results[4]?.kind).toBe("dist"); // total uses earlier vars
   });
 
   it("produces a sparkline and 90% interval for a distribution", async () => {
-    const [res] = await evaluate("100 to 200");
+    const {
+      results: [res],
+    } = await evaluate("100 to 200");
     expect(res?.kind).toBe("dist");
     if (res?.kind === "dist") {
       expect(res.p5).toBeGreaterThan(50);
@@ -35,28 +37,40 @@ describe("evaluate", () => {
   it("shows an error on a line that fails at runtime but keeps others live", async () => {
     // `missingVar` parses fine but is undefined -> runtime error on that line.
     const note = ["good = 10", "bad = missingVar + 1", "after = good * 2"].join("\n");
-    const r = await evaluate(note);
-    expect(r[0]).toMatchObject({ kind: "number", value: 10 });
-    expect(r[1]?.kind).toBe("error");
-    expect(r[2]).toMatchObject({ kind: "number", value: 20 });
+    const { results } = await evaluate(note);
+    expect(results[0]).toMatchObject({ kind: "number", value: 10 });
+    expect(results[1]?.kind).toBe("error");
+    expect(results[2]).toMatchObject({ kind: "number", value: 20 });
   });
 
   it("cascades an error to downstream lines that depend on a broken line", async () => {
     const note = ["x = missingVar", "y = x + 1"].join("\n");
-    const r = await evaluate(note);
-    expect(r[0]?.kind).toBe("error");
-    expect(r[1]?.kind).toBe("error"); // y references x, which never got defined
+    const { results } = await evaluate(note);
+    expect(results[0]?.kind).toBe("error");
+    expect(results[1]?.kind).toBe("error"); // y references x, which never got defined
   });
 
   it("treats an unparseable line as prose (shows nothing), not an error", async () => {
     // A syntactically broken line can't be told apart from prose, so it stays
     // quiet rather than flagging an error mid-edit.
-    const r = await evaluate("x = )(&");
-    expect(r[0]).toBeNull();
+    const { results } = await evaluate("x = )(&");
+    expect(results[0]).toBeNull();
   });
 
   it("returns nothing for a note with no squiggle", async () => {
-    const r = await evaluate("Just some plain notes\nNothing to compute here");
-    expect(r).toEqual([null, null]);
+    const { results, distributions } = await evaluate("Just some plain notes\nNothing to compute here");
+    expect(results).toEqual([null, null]);
+    expect(distributions).toEqual([]);
+  });
+
+  it("collects named distributions with shape points for the right bar", async () => {
+    const note = ["flights = 400 to 600", "hotel = 120 * 4", "total = flights + hotel"].join("\n");
+    const { distributions } = await evaluate(note);
+    const names = distributions.map((d) => d.name);
+    expect(names).toEqual(["flights", "total"]); // hotel is a scalar, excluded
+    const flights = distributions[0];
+    expect(flights.xs.length).toBeGreaterThan(10);
+    expect(flights.ys.length).toBe(flights.xs.length);
+    expect(flights.p5).toBeLessThan(flights.p95);
   });
 });

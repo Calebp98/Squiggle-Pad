@@ -42,6 +42,11 @@ npm test           # vitest: line classification, formatting, full eval pipeline
 
 ## How it works
 
+- The editor is **CodeMirror 6 with live-preview markdown**: headings, bold,
+  italic, inline code, bullet lists, blockquotes, and links render in place, and
+  the raw syntax marks reveal only on the line your cursor is on. Prose is set in
+  **Baskerville**; formula lines stay monospace.
+- **Cmd/Ctrl+click** a rendered link to open it in a new tab.
 - Each note line is classified with Squiggle's standalone `parse()`: blank /
   `#` / `@` lines and anything that doesn't parse are **prose**; assignments and
   expressions are **squiggle**. A lone identifier only counts if it was assigned
@@ -51,8 +56,11 @@ npm test           # vitest: line classification, formatting, full eval pipeline
   line's value is read back from the run's bindings.
 - If a line fails at runtime, it's flagged with `⚠` and dropped from the program,
   then the rest re-runs — so one broken formula doesn't blank out the note.
-- Distributions show mean + 90% interval and Squiggle's 20-char unicode
-  sparkline. Runs use 500 samples with a fixed seed (deterministic, no jitter).
+- Each squiggle line shows its result inline (distributions as mean + 90%
+  interval + Squiggle's 20-char unicode sparkline). Every **named** distribution
+  also gets a card in the **right-hand bar**: a small PDF chart with a labelled
+  x-axis (domain), a "density" y-axis, a mean marker, and the variable name
+  below. Runs use 500 samples with a fixed seed (deterministic, no jitter).
 
 ## Not supported (v1)
 

@@ -4,12 +4,11 @@
   --muted: #888;
   --line: #000;
   --faint: #e4e4e4;
+  --font-serif: "Baskerville", "Libre Baskerville", "Baskerville Old Face", Georgia, serif;
   --font-mono: "SF Mono", "JetBrains Mono", "Menlo", "Consolas", monospace;
-  --font-size: 14px;
-  --line-height: 22px;
-  --pad: 16px;
   --sidebar-w: 220px;
-  --results-w: 260px;
+  --distbar-w: 260px;
+  --pad: 20px;
 }
 
 * {
@@ -22,8 +21,7 @@ body {
   height: 100%;
   background: var(--bg);
   color: var(--fg);
-  font-family: var(--font-mono);
-  font-size: var(--font-size);
+  font-family: var(--font-serif);
 }
 
 #app {
@@ -45,18 +43,19 @@ body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: var(--pad);
+  padding: 14px var(--pad);
   border-bottom: 1px solid var(--line);
 }
 
 .sidebar-title {
+  font-family: var(--font-mono);
   font-weight: 700;
-  letter-spacing: 0.08em;
-  font-size: 12px;
+  letter-spacing: 0.12em;
+  font-size: 11px;
 }
 
 .sidebar-new {
-  font-family: inherit;
+  font-family: var(--font-mono);
   font-size: 18px;
   line-height: 1;
   width: 24px;
@@ -96,7 +95,7 @@ body {
 .note-name {
   flex: 1;
   text-align: left;
-  font-family: inherit;
+  font-family: var(--font-mono);
   font-size: 13px;
   padding: 10px var(--pad);
   background: transparent;
@@ -109,7 +108,7 @@ body {
 }
 
 .note-delete {
-  font-family: inherit;
+  font-family: var(--font-mono);
   font-size: 16px;
   padding: 0 10px;
   background: transparent;
@@ -131,7 +130,7 @@ body {
   color: var(--bg);
 }
 
-/* --- Main + editor ------------------------------------------------------ */
+/* --- Layout ------------------------------------------------------------- */
 #main {
   flex: 1;
   display: flex;
@@ -139,74 +138,219 @@ body {
   min-width: 0;
 }
 
-.editor {
+#workspace {
   flex: 1;
   display: flex;
   min-height: 0;
 }
 
-.editor-input,
-.editor-results {
-  font-family: var(--font-mono);
-  font-size: var(--font-size);
-  line-height: var(--line-height);
-  padding: var(--pad) 0;
-  margin: 0;
-  border: none;
-}
-
-.editor-input {
+#editor {
   flex: 1;
   min-width: 0;
-  padding-left: var(--pad);
-  padding-right: var(--pad);
-  resize: none;
-  outline: none;
-  background: var(--bg);
-  color: var(--fg);
-  white-space: pre;
-  overflow: auto;
-  tab-size: 2;
+  overflow: hidden;
 }
 
-.editor-results {
-  width: var(--results-w);
-  flex: 0 0 var(--results-w);
-  border-left: 1px solid var(--faint);
-  padding-left: var(--pad);
-  padding-right: var(--pad);
-  overflow: hidden;
+/* --- CodeMirror editor -------------------------------------------------- */
+.cm-editor {
+  height: 100%;
+  font-family: var(--font-serif);
+  font-size: 17px;
+  line-height: 1.65;
+}
+
+.cm-editor.cm-focused {
+  outline: none;
+}
+
+.cm-scroller {
+  overflow: auto;
+  font-family: inherit;
+}
+
+.cm-content {
+  padding: var(--pad) 28px;
+  max-width: 760px;
+  caret-color: var(--fg);
+}
+
+.cm-cursor {
+  border-left-color: var(--fg);
+}
+
+.cm-selectionBackground,
+.cm-editor ::selection {
+  background: #d6d6d6 !important;
+}
+
+/* Headings */
+.cm-line.cm-h1 {
+  font-size: 1.9em;
+  font-weight: 700;
+  line-height: 1.3;
+}
+.cm-line.cm-h2 {
+  font-size: 1.5em;
+  font-weight: 700;
+  line-height: 1.3;
+}
+.cm-line.cm-h3 {
+  font-size: 1.25em;
+  font-weight: 700;
+}
+.cm-line.cm-h4,
+.cm-line.cm-h5,
+.cm-line.cm-h6 {
+  font-size: 1.05em;
+  font-weight: 700;
+}
+
+/* Inline markdown */
+.cm-strong {
+  font-weight: 700;
+}
+.cm-em {
+  font-style: italic;
+}
+.cm-code {
+  font-family: var(--font-mono);
+  font-size: 0.85em;
+  background: var(--faint);
+  padding: 1px 4px;
+}
+.cm-link {
+  text-decoration: underline;
+}
+.cm-bullet {
+  display: inline-block;
+  width: 1em;
+  margin-left: -0.2em;
+}
+.cm-line.cm-quote {
+  border-left: 3px solid var(--line);
+  padding-left: 12px;
+  color: #444;
+  font-style: italic;
+}
+
+/* Squiggle (code) lines */
+.cm-line.cm-squiggle {
+  font-family: var(--font-mono);
+  font-size: 14px;
+}
+
+/* Inline results */
+.cm-result-inline {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  margin-left: 1.4em;
   white-space: nowrap;
-  color: var(--fg);
   user-select: none;
 }
-
-.result-row {
-  height: var(--line-height);
-  overflow: hidden;
-  text-overflow: ellipsis;
+.cm-result-value {
+  font-weight: 700;
 }
-
-.result-value {
-  font-weight: 600;
-}
-
-.result-spark {
-  margin-left: 8px;
+.cm-result-spark {
+  margin-left: 6px;
   color: var(--muted);
   letter-spacing: -1px;
 }
-
-.result-error {
+.cm-result-error {
+  font-family: var(--font-mono);
+  font-size: 12px;
   background: var(--fg);
   color: var(--bg);
-  padding: 0 4px;
+  padding: 0 5px;
+}
+
+/* --- Distributions bar -------------------------------------------------- */
+.distbar {
+  width: var(--distbar-w);
+  flex: 0 0 var(--distbar-w);
+  border-left: 1px solid var(--line);
+  overflow-y: auto;
+  padding: var(--pad);
+}
+
+.distbar-empty {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--muted);
+  line-height: 1.5;
+}
+
+.dist-card {
+  margin-bottom: 24px;
+}
+
+.dist-plot {
+  display: flex;
+  align-items: stretch;
+  gap: 4px;
+}
+
+.dist-ylabel {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  color: var(--muted);
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+  text-align: center;
+  letter-spacing: 0.05em;
+}
+
+.dist-plot-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.dist-chart {
+  display: block;
+  width: 100%;
+  height: 52px;
+  border-left: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+
+.dist-area {
+  fill: var(--fg);
+  stroke: none;
+}
+
+.dist-mean {
+  stroke: var(--muted);
+  stroke-width: 1;
+  stroke-dasharray: 2 2;
+  vector-effect: non-scaling-stroke;
+}
+
+.dist-xaxis {
+  display: flex;
+  justify-content: space-between;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  color: var(--muted);
+  margin-top: 2px;
+}
+
+.dist-name {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 700;
+  margin-top: 8px;
+}
+
+.dist-stat {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--muted);
+  margin-top: 2px;
 }
 
 /* --- Status bar --------------------------------------------------------- */
 #statusbar {
   border-top: 1px solid var(--line);
   padding: 6px var(--pad);
+  font-family: var(--font-mono);
   font-size: 11px;
   color: var(--muted);
   text-align: right;
