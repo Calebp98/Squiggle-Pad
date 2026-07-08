@@ -11,7 +11,7 @@ import {
   type SqDistribution,
 } from "@quri/squiggle-lang";
 import { assembleProgram, classifyLines, looksLikeMath } from "./program";
-import type { DistSummary, LineResult } from "./types";
+import type { DistSummary, LineResult, VarDef } from "./types";
 
 // Fewer samples while typing keeps each run well under the debounce window.
 // xyPointLength controls the resolution of the PDF curve shown in the right bar.
@@ -21,6 +21,7 @@ const MAX_RETRIES = 5;
 export interface EvalOutput {
   results: (LineResult | null)[];
   distributions: DistSummary[];
+  varDefs: VarDef[];
 }
 
 function distShape(d: SqDistribution, env: Env): { xs: number[]; ys: number[] } {
@@ -121,28 +122,41 @@ export async function evaluate(text: string, env: Env = DEFAULT_ENV): Promise<Ev
     }
   }
 
-  const results = lines.map((line): LineResult | null => {
+  const results: (LineResult | null)[] = [];
+  const varDefs: VarDef[] = [];
+  for (const line of lines) {
     if (errorLines.has(line.index)) {
-      return { kind: "error", message: errorLines.get(line.index)! };
+      results.push({ kind: "error", message: errorLines.get(line.index)! });
+      continue;
     }
     if (line.kind === "prose" || excluded.has(line.index) || !bindings || !line.bindingKey) {
-      return null;
+      results.push(null);
+      continue;
     }
-    const value = bindings.get(line.bindingKey);
-    return value ? extract(value, env) : null;
-  });
-
-  // Right-bar entries: named-variable assignments whose value is a distribution.
-  const distributions: DistSummary[] = [];
-  if (bindings) {
-    for (const line of lines) {
-      if (line.kind !== "statement" || !line.bindingKey || excluded.has(line.index)) continue;
-      const value = bindings.get(line.bindingKey);
-      if (value && value.tag === "Dist") {
-        distributions.push(distSummary(line.bindingKey, value.value, env));
-      }
+    // Statement lines read their per-line snapshot (`_v{i}`) so a reassigned
+    // variable shows its value *at this line*; bare expressions use `_l{i}`.
+    const value =
+      line.kind === "statement"
+        ? bindings.get(`_v${line.index}`) ?? bindings.get(line.bindingKey)
+        : bindings.get(line.bindingKey);
+    if (!value) {
+      results.push(null);
+      continue;
+    }
+    const res = extract(value, env);
+    results.push(res);
+    if (line.kind === "statement") {
+      const dist = value.tag === "Dist" ? distSummary(line.bindingKey, value.value, env) : undefined;
+      varDefs.push({ name: line.bindingKey, line: line.index, value: res, dist });
     }
   }
 
-  return { results, distributions };
+  // Right-bar entries: the final value per named variable that is a distribution.
+  const finalByName = new Map<string, VarDef>();
+  for (const vd of varDefs) finalByName.set(vd.name, vd);
+  const distributions = [...finalByName.values()]
+    .filter((vd) => vd.dist)
+    .map((vd) => vd.dist!);
+
+  return { results, distributions, varDefs };
 }

@@ -6,10 +6,15 @@ import type { EvalRequest, EvalResponse } from "./types";
 self.onmessage = async (e: MessageEvent<EvalRequest>) => {
   const { generation, text } = e.data;
   try {
-    const { results, distributions } = await evaluate(text);
-    self.postMessage({ generation, results, distributions } satisfies EvalResponse);
+    const { results, distributions, varDefs } = await evaluate(text);
+    self.postMessage({ generation, results, distributions, varDefs } satisfies EvalResponse);
   } catch {
     // A whole-program failure should not wedge the worker; return no results.
-    self.postMessage({ generation, results: [], distributions: [] } satisfies EvalResponse);
+    self.postMessage({
+      generation,
+      results: [],
+      distributions: [],
+      varDefs: [],
+    } satisfies EvalResponse);
   }
 };

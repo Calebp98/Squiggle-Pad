@@ -73,7 +73,15 @@ export function assembleProgram(
   return lines
     .map((line) => {
       if (excluded.has(line.index) || line.kind === "prose") return "";
-      if (line.kind === "statement") return line.text.trim();
+      if (line.kind === "statement") {
+        // Emit verbatim, then snapshot the variable's value at this line into a
+        // synthetic `_v{i}` binding (via `;`) so we can show the value *at this
+        // point* even when the variable is reassigned later. A trailing `//`
+        // comment simply skips the snapshot (we fall back to the final value).
+        return line.bindingKey
+          ? `${line.text.trim()}; _v${line.index} = ${line.bindingKey}`
+          : line.text.trim();
+      }
       // bare expression -> synthetic assignment
       return `${line.bindingKey} = (${line.text.trim()})`;
     })

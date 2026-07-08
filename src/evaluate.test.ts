@@ -63,6 +63,21 @@ describe("evaluate", () => {
     expect(distributions).toEqual([]);
   });
 
+  it("shows each line's value at that point when a variable is reassigned", async () => {
+    const note = ["x = 1", "x = x + 10", "x = x * 2"].join("\n");
+    const { results, varDefs } = await evaluate(note);
+    // Each line reflects the value AT that line, not the final value.
+    expect(results[0]).toMatchObject({ kind: "number", value: 1 });
+    expect(results[1]).toMatchObject({ kind: "number", value: 11 });
+    expect(results[2]).toMatchObject({ kind: "number", value: 22 });
+    // varDefs record every assignment in order.
+    expect(varDefs.map((v) => [v.name, v.line])).toEqual([
+      ["x", 0],
+      ["x", 1],
+      ["x", 2],
+    ]);
+  });
+
   it("collects named distributions with shape points for the right bar", async () => {
     const note = ["flights = 400 to 600", "hotel = 120 * 4", "total = flights + hotel"].join("\n");
     const { distributions } = await evaluate(note);

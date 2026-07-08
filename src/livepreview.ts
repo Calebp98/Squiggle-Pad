@@ -17,12 +17,12 @@ import {
 } from "@codemirror/view";
 import { distChartSvg } from "./distpanel";
 import { compactNumber, formatResult } from "./format";
-import { classifyLines, type ClassifiedLine } from "./program";
-import type { DistSummary, LineResult } from "./types";
+import { classifyLines } from "./program";
+import type { LineResult, VarDef } from "./types";
 
 // --- Evaluation output, injected from the worker --------------------------
 export const setResults = StateEffect.define<(LineResult | null)[]>();
-export const setDists = StateEffect.define<DistSummary[]>();
+export const setVarDefs = StateEffect.define<VarDef[]>();
 
 export const resultsField = StateField.define<(LineResult | null)[]>({
   create: () => [],
@@ -32,39 +32,13 @@ export const resultsField = StateField.define<(LineResult | null)[]>({
   },
 });
 
-export const distsField = StateField.define<DistSummary[]>({
+export const varDefsField = StateField.define<VarDef[]>({
   create: () => [],
   update(value, tr) {
-    for (const e of tr.effects) if (e.is(setDists)) return e.value;
+    for (const e of tr.effects) if (e.is(setVarDefs)) return e.value;
     return value;
   },
 });
-
-// --- Variable lookup ------------------------------------------------------
-interface VarEntry {
-  value: LineResult | null;
-  dist?: DistSummary;
-}
-
-// Map of every defined variable name to its current value (and distribution
-// shape, if any), derived from the classified statement lines + eval output.
-function varMap(
-  classified: ClassifiedLine[],
-  results: (LineResult | null)[],
-  dists: DistSummary[]
-): Map<string, VarEntry> {
-  const distByName = new Map(dists.map((d) => [d.name, d]));
-  const map = new Map<string, VarEntry>();
-  for (const line of classified) {
-    if (line.kind === "statement" && line.bindingKey) {
-      map.set(line.bindingKey, {
-        value: results[line.index] ?? null,
-        dist: distByName.get(line.bindingKey),
-      });
-    }
-  }
-  return map;
-}
 
 const IDENT_RE = /[A-Za-z_][A-Za-z0-9_]*/g;
 
@@ -166,18 +140,23 @@ function buildDecorations(view: EditorView): DecorationSet {
   }
 
   // Variable references in prose: dotted underline for words that match a
-  // defined variable name.
-  const names = new Set(
-    classified.filter((c) => c.kind === "statement" && c.bindingKey).map((c) => c.bindingKey!)
-  );
-  if (names.size) {
+  // variable name, but only where the reference comes *after* the variable's
+  // first definition.
+  const firstDef = new Map<string, number>();
+  for (const c of classified) {
+    if (c.kind === "statement" && c.bindingKey && !firstDef.has(c.bindingKey)) {
+      firstDef.set(c.bindingKey, c.index);
+    }
+  }
+  if (firstDef.size) {
     for (const c of classified) {
       if (c.kind !== "prose") continue;
       const lineFrom = doc.line(c.index + 1).from;
       const re = new RegExp(IDENT_RE.source, "g");
       let m: RegExpExecArray | null;
       while ((m = re.exec(c.text))) {
-        if (names.has(m[0])) {
+        const def = firstDef.get(m[0]);
+        if (def !== undefined && def < c.index) {
           deco.push(
             Decoration.mark({ class: "cm-varref" }).range(
               lineFrom + m.index,
@@ -257,7 +236,7 @@ export const livePreview = ViewPlugin.fromClass(
     update(update: ViewUpdate): void {
       const changed =
         update.startState.field(resultsField, false) !== update.state.field(resultsField, false) ||
-        update.startState.field(distsField, false) !== update.state.field(distsField, false);
+        update.startState.field(varDefsField, false) !== update.state.field(varDefsField, false);
       if (
         update.docChanged ||
         update.selectionSet ||
@@ -273,7 +252,38 @@ export const livePreview = ViewPlugin.fromClass(
 );
 
 // --- Hover popup for variable references ----------------------------------
-function renderVarPopup(name: string, entry: VarEntry): HTMLElement {
+// The value block for one definition: a mini chart for distributions, or the
+// formatted scalar/other value.
+function valueBlock(def: VarDef): HTMLElement {
+  const block = document.createElement("div");
+  block.className = "sq-popup-block";
+  if (def.dist) {
+    block.appendChild(distChartSvg(def.dist, 42));
+    const stat = document.createElement("div");
+    stat.className = "sq-popup-stat";
+    stat.textContent = `mean ${compactNumber(def.dist.mean)} · 90% ${compactNumber(
+      def.dist.p5
+    )}–${compactNumber(def.dist.p95)}`;
+    block.appendChild(stat);
+  } else {
+    const v = document.createElement("div");
+    v.className = "sq-popup-value";
+    v.textContent = def.value.kind !== "empty" ? formatResult(def.value) : "—";
+    block.appendChild(v);
+  }
+  return block;
+}
+
+function label(text: string): HTMLElement {
+  const el = document.createElement("div");
+  el.className = "sq-popup-label";
+  el.textContent = text;
+  return el;
+}
+
+// `here` is the value at the reference point; `final` is the last assignment.
+// Both are shown only when the variable is reassigned between them.
+function renderVarPopup(name: string, here: VarDef, final: VarDef): HTMLElement {
   const dom = document.createElement("div");
   dom.className = "sq-popup";
 
@@ -282,19 +292,13 @@ function renderVarPopup(name: string, entry: VarEntry): HTMLElement {
   title.textContent = name;
   dom.appendChild(title);
 
-  if (entry.dist) {
-    dom.appendChild(distChartSvg(entry.dist, 46));
-    const stat = document.createElement("div");
-    stat.className = "sq-popup-stat";
-    stat.textContent = `mean ${compactNumber(entry.dist.mean)} · 90% ${compactNumber(
-      entry.dist.p5
-    )}–${compactNumber(entry.dist.p95)}`;
-    dom.appendChild(stat);
+  if (final.line !== here.line) {
+    dom.appendChild(label("at this point"));
+    dom.appendChild(valueBlock(here));
+    dom.appendChild(label("final value"));
+    dom.appendChild(valueBlock(final));
   } else {
-    const v = document.createElement("div");
-    v.className = "sq-popup-value";
-    v.textContent = entry.value && entry.value.kind !== "empty" ? formatResult(entry.value) : "—";
-    dom.appendChild(v);
+    dom.appendChild(valueBlock(here));
   }
   return dom;
 }
@@ -308,15 +312,21 @@ export const varTooltip = hoverTooltip((view, pos): Tooltip | null => {
 
   const word = state.wordAt(pos);
   if (!word) return null;
-  const text = state.sliceDoc(word.from, word.to);
+  const name = state.sliceDoc(word.from, word.to);
 
-  const entry = varMap(classified, state.field(resultsField), state.field(distsField)).get(text);
-  if (!entry) return null;
+  // All definitions of this name, and the ones at/before the reference line.
+  const defs = state.field(varDefsField).filter((d) => d.name === name);
+  if (!defs.length) return null;
+  const before = defs.filter((d) => d.line < c.index);
+  if (!before.length) return null; // reference precedes any definition
+
+  const here = before[before.length - 1];
+  const final = defs[defs.length - 1];
 
   return {
     pos: word.from,
     end: word.to,
     above: true,
-    create: () => ({ dom: renderVarPopup(text, entry) }),
+    create: () => ({ dom: renderVarPopup(name, here, final) }),
   };
 });

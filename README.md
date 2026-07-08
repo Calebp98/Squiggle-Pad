@@ -47,9 +47,10 @@ npm test           # vitest: line classification, formatting, full eval pipeline
   the raw syntax marks reveal only on the line your cursor is on. Prose is set in
   **Baskerville**; formula lines stay monospace.
 - **Cmd/Ctrl+click** a rendered link to open it in a new tab.
-- Prose words that match a **defined variable** get a faint dotted underline;
-  hover one for a popup with its value (or a mini distribution chart + mean/90%
-  interval).
+- Prose words that match a **variable defined earlier** get a faint dotted
+  underline; hover one for a popup with its value (or a mini distribution chart
+  + mean/90% interval). If the variable is reassigned later, the popup shows both
+  the value *at that point* in the note and the *final* value.
 - Each note line is classified with Squiggle's standalone `parse()`: blank /
   `#` / `@` lines and anything that doesn't parse are **prose**; assignments and
   expressions are **squiggle**. A lone identifier only counts if it was assigned
@@ -70,4 +71,3 @@ npm test           # vitest: line classification, formatting, full eval pipeline
 - Multi-line expressions — each line must be self-contained.
 - A syntactically broken line can't be told apart from prose, so it shows
   nothing rather than an error (runtime errors on parseable lines *are* shown).
-- Assigning the same variable twice: both lines show the final value.

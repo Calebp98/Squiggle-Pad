@@ -47,16 +47,16 @@ describe("classifyLines", () => {
 });
 
 describe("assembleProgram", () => {
-  it("preserves 1:1 line mapping with blanks for prose", () => {
+  it("preserves 1:1 line mapping with blanks for prose and snapshots vars", () => {
     const lines = classifyLines("x = 10\nSome prose here\nx * 2");
     const code = assembleProgram(lines);
-    expect(code.split("\n")).toEqual(["x = 10", "", "_l2 = (x * 2)"]);
+    expect(code.split("\n")).toEqual(["x = 10; _v0 = x", "", "_l2 = (x * 2)"]);
   });
 
   it("blanks out excluded lines", () => {
     const lines = classifyLines("x = 10\ny = x + 1");
     const code = assembleProgram(lines, new Set([0]));
-    expect(code.split("\n")).toEqual(["", "y = x + 1"]);
+    expect(code.split("\n")).toEqual(["", "y = x + 1; _v1 = y"]);
   });
 });
 
