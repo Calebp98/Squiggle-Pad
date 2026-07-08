@@ -1,0 +1,139 @@
+import "./style.css";
+import { deleteNote, listNotes, readNote, writeNote, type NoteMeta } from "./api";
+import { Editor } from "./editor";
+import { Evaluator } from "./evaluator";
+import { Sidebar } from "./sidebar";
+
+const app = document.getElementById("app")!;
+app.innerHTML = `
+  <aside id="sidebar"></aside>
+  <main id="main">
+    <div id="editor"></div>
+    <div id="statusbar"><span id="save-status"></span></div>
+  </main>
+`;
+
+const editor = new Editor(document.getElementById("editor")!);
+const saveStatus = document.getElementById("save-status")!;
+
+const evaluator = new Evaluator((response) => {
+  editor.render(response.results);
+});
+
+// --- Autosave -------------------------------------------------------------
+let currentNote: string | null = null;
+let saveTimer: ReturnType<typeof setTimeout> | null = null;
+let dirty = false;
+const SAVE_DEBOUNCE_MS = 1000;
+
+function setStatus(text: string): void {
+  saveStatus.textContent = text;
+}
+
+async function flushSave(): Promise<void> {
+  if (!dirty || !currentNote) return;
+  if (saveTimer) {
+    clearTimeout(saveTimer);
+    saveTimer = null;
+  }
+  const name = currentNote;
+  const content = editor.value;
+  dirty = false;
+  try {
+    await writeNote(name, content);
+    if (currentNote === name && !dirty) setStatus("saved");
+  } catch (err) {
+    dirty = true;
+    setStatus("save failed");
+    console.error(err);
+  }
+}
+
+function scheduleSave(): void {
+  dirty = true;
+  setStatus("●");
+  if (saveTimer) clearTimeout(saveTimer);
+  saveTimer = setTimeout(flushSave, SAVE_DEBOUNCE_MS);
+}
+
+// --- Sidebar + note switching --------------------------------------------
+const sidebar = new Sidebar(document.getElementById("sidebar")!, {
+  onSelect: (name) => void openNote(name),
+  onCreate: (name) => void createNote(name),
+  onDelete: (name) => void removeNote(name),
+});
+
+async function refreshList(): Promise<NoteMeta[]> {
+  const notes = await listNotes();
+  sidebar.setNotes(notes);
+  return notes;
+}
+
+async function openNote(name: string): Promise<void> {
+  await flushSave();
+  const content = await readNote(name);
+  currentNote = name;
+  dirty = false;
+  editor.setValue(content);
+  sidebar.setActive(name);
+  setStatus("saved");
+  evaluator.update(content);
+  editor.focus();
+}
+
+async function createNote(name: string): Promise<void> {
+  await flushSave();
+  await writeNote(name, "");
+  await refreshList();
+  await openNote(name);
+}
+
+async function removeNote(name: string): Promise<void> {
+  await deleteNote(name);
+  if (currentNote === name) {
+    currentNote = null;
+    editor.setValue("");
+    sidebar.setActive(null);
+    setStatus("");
+  }
+  const notes = await refreshList();
+  if (currentNote === null && notes.length) await openNote(notes[0].name);
+}
+
+editor.onChange((text) => {
+  evaluator.update(text);
+  if (currentNote) scheduleSave();
+});
+
+// Flush pending saves before the tab goes away.
+window.addEventListener("beforeunload", () => void flushSave());
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "hidden") void flushSave();
+});
+
+// --- Boot -----------------------------------------------------------------
+async function boot(): Promise<void> {
+  const notes = await refreshList();
+  if (notes.length) {
+    await openNote(notes[0].name);
+  } else {
+    await createNote("welcome");
+    editor.setValue(WELCOME);
+    scheduleSave();
+    evaluator.update(WELCOME);
+  }
+}
+
+const WELCOME = `# Squiggle Pad
+
+Type prose freely. Any line that is valid squiggle shows a live result.
+
+flights = 400 to 600
+hotel = 120 * 4
+meals = (30 to 60) * 4
+total = flights + hotel + meals
+
+Probably fine if it stays under 1500.
+`;
+
+void boot();

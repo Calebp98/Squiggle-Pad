@@ -1,0 +1,87 @@
+// Pure logic for classifying note lines and assembling a single squiggle program.
+// Uses the standalone, synchronous `parse()` — no evaluation happens here.
+import { parse } from "@quri/squiggle-lang";
+
+export type LineKind = "prose" | "statement" | "expression";
+
+export interface ClassifiedLine {
+  index: number; // 0-based note line index
+  text: string; // original line text
+  kind: LineKind;
+  bindingKey?: string; // key to look up in `bindings` after a run (squiggle lines only)
+}
+
+// Synthetic variable name for a bare-expression line. Leading `_` is a legal
+// squiggle identifier and unlikely to collide with user names.
+export const synthName = (index: number): string => `_l${index}`;
+
+// A prose line never becomes squiggle. Markdown headers (`#`) and decorators
+// (`@`) are excluded up front — `#` isn't a squiggle comment, so it wouldn't
+// parse anyway, but this is cheaper and clearer.
+function looksLikeProse(trimmed: string): boolean {
+  return trimmed === "" || trimmed.startsWith("#") || trimmed.startsWith("@");
+}
+
+/**
+ * Classify each physical line of the note top-to-bottom. Lone identifiers only
+ * count as squiggle if the name was assigned on an earlier line (so a single
+ * English word that happens to parse as an identifier stays prose).
+ */
+export function classifyLines(text: string): ClassifiedLine[] {
+  const assigned = new Set<string>();
+  return text.split("\n").map((lineText, index) => {
+    const trimmed = lineText.trim();
+    const line: ClassifiedLine = { index, text: lineText, kind: "prose" };
+
+    if (looksLikeProse(trimmed)) return line;
+
+    const parsed = parse(trimmed);
+    if (!parsed.ok) return line; // natural language fails to parse -> prose
+
+    const ast = parsed.value;
+    if (ast.statements.length > 0) {
+      const last = ast.statements[ast.statements.length - 1];
+      const name = last.variable?.value;
+      line.kind = "statement";
+      line.bindingKey = name;
+      if (name) assigned.add(name);
+      return line;
+    }
+
+    if (ast.result) {
+      if (ast.result.kind === "Identifier" && !assigned.has(ast.result.value)) {
+        return line; // unknown lone identifier -> prose
+      }
+      line.kind = "expression";
+      line.bindingKey = synthName(index);
+      return line;
+    }
+
+    return line;
+  });
+}
+
+/**
+ * Assemble one squiggle program with exactly one program line per note line, so
+ * error locations (1-based) map 1:1 back to note line indices. Prose and
+ * excluded lines become blank lines.
+ */
+export function assembleProgram(
+  lines: ClassifiedLine[],
+  excluded: ReadonlySet<number> = new Set()
+): string {
+  return lines
+    .map((line) => {
+      if (excluded.has(line.index) || line.kind === "prose") return "";
+      if (line.kind === "statement") return line.text.trim();
+      // bare expression -> synthetic assignment
+      return `${line.bindingKey} = (${line.text.trim()})`;
+    })
+    .join("\n");
+}
+
+// A line "looks like math" if it contains a digit, `=`, or an operator — used to
+// decide whether a compile error should be shown or silently demoted to prose.
+export function looksLikeMath(text: string): boolean {
+  return /[0-9=]|[-+*/^]|\bto\b/.test(text);
+}

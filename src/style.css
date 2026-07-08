@@ -1,0 +1,214 @@
+:root {
+  --fg: #000;
+  --bg: #fff;
+  --muted: #888;
+  --line: #000;
+  --faint: #e4e4e4;
+  --font-mono: "SF Mono", "JetBrains Mono", "Menlo", "Consolas", monospace;
+  --font-size: 14px;
+  --line-height: 22px;
+  --pad: 16px;
+  --sidebar-w: 220px;
+  --results-w: 260px;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-mono);
+  font-size: var(--font-size);
+}
+
+#app {
+  display: flex;
+  height: 100vh;
+}
+
+/* --- Sidebar ------------------------------------------------------------ */
+.sidebar {
+  width: var(--sidebar-w);
+  flex: 0 0 var(--sidebar-w);
+  border-right: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.sidebar-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--pad);
+  border-bottom: 1px solid var(--line);
+}
+
+.sidebar-title {
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  font-size: 12px;
+}
+
+.sidebar-new {
+  font-family: inherit;
+  font-size: 18px;
+  line-height: 1;
+  width: 24px;
+  height: 24px;
+  background: var(--bg);
+  color: var(--fg);
+  border: 1px solid var(--line);
+  cursor: pointer;
+}
+
+.sidebar-new:hover {
+  background: var(--fg);
+  color: var(--bg);
+}
+
+.note-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+}
+
+.note-item {
+  display: flex;
+  align-items: center;
+  border-bottom: 1px solid var(--faint);
+}
+
+.note-item.active {
+  background: var(--fg);
+}
+
+.note-item.active .note-name {
+  color: var(--bg);
+}
+
+.note-name {
+  flex: 1;
+  text-align: left;
+  font-family: inherit;
+  font-size: 13px;
+  padding: 10px var(--pad);
+  background: transparent;
+  color: var(--fg);
+  border: none;
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.note-delete {
+  font-family: inherit;
+  font-size: 16px;
+  padding: 0 10px;
+  background: transparent;
+  color: var(--muted);
+  border: none;
+  cursor: pointer;
+  visibility: hidden;
+}
+
+.note-item:hover .note-delete {
+  visibility: visible;
+}
+
+.note-delete:hover {
+  color: var(--fg);
+}
+
+.note-item.active .note-delete {
+  color: var(--bg);
+}
+
+/* --- Main + editor ------------------------------------------------------ */
+#main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.editor {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+}
+
+.editor-input,
+.editor-results {
+  font-family: var(--font-mono);
+  font-size: var(--font-size);
+  line-height: var(--line-height);
+  padding: var(--pad) 0;
+  margin: 0;
+  border: none;
+}
+
+.editor-input {
+  flex: 1;
+  min-width: 0;
+  padding-left: var(--pad);
+  padding-right: var(--pad);
+  resize: none;
+  outline: none;
+  background: var(--bg);
+  color: var(--fg);
+  white-space: pre;
+  overflow: auto;
+  tab-size: 2;
+}
+
+.editor-results {
+  width: var(--results-w);
+  flex: 0 0 var(--results-w);
+  border-left: 1px solid var(--faint);
+  padding-left: var(--pad);
+  padding-right: var(--pad);
+  overflow: hidden;
+  white-space: nowrap;
+  color: var(--fg);
+  user-select: none;
+}
+
+.result-row {
+  height: var(--line-height);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.result-value {
+  font-weight: 600;
+}
+
+.result-spark {
+  margin-left: 8px;
+  color: var(--muted);
+  letter-spacing: -1px;
+}
+
+.result-error {
+  background: var(--fg);
+  color: var(--bg);
+  padding: 0 4px;
+}
+
+/* --- Status bar --------------------------------------------------------- */
+#statusbar {
+  border-top: 1px solid var(--line);
+  padding: 6px var(--pad);
+  font-size: 11px;
+  color: var(--muted);
+  text-align: right;
+  min-height: 24px;
+}

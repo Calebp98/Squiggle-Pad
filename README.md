@@ -1,0 +1,62 @@
+# Squiggle Pad
+
+A minimalist notepad where notes are plain text, but any line that is valid
+[Squiggle](https://github.com/quantified-uncertainty/squiggle) shows its result
+live in the right-hand margin — Soulver-style. Variables defined earlier in a
+note flow down to later lines, so you can sketch probabilistic estimates inline
+with prose.
+
+```
+# Trip budget
+
+flights = 400 to 600      495 (401–601)  ▁▂▃▄▆██▇▆▄▂▁
+hotel = 120 * 4           480
+Some prose is ignored.
+total = flights + hotel   975 (881–1.08K) ▁▂▃▄▆██▇▆▄▂▁
+
+Probably fine if under 1500.
+```
+
+## Run it
+
+```sh
+npm install
+npm start          # builds, then serves on http://localhost:3210
+```
+
+For development with hot reload, run the API server and Vite dev server together:
+
+```sh
+node server.mjs    # note file API on :3210
+npm run dev        # Vite dev server, proxies /api to :3210
+```
+
+Notes are saved as `.md` files in `notes/` (autosaved 1s after you stop typing).
+Since the project lives in Dropbox, notes sync for free.
+
+## Tests
+
+```sh
+npm test           # vitest: line classification, formatting, full eval pipeline
+```
+
+## How it works
+
+- Each note line is classified with Squiggle's standalone `parse()`: blank /
+  `#` / `@` lines and anything that doesn't parse are **prose**; assignments and
+  expressions are **squiggle**. A lone identifier only counts if it was assigned
+  earlier in the note.
+- Squiggle lines are assembled into one program (bare expressions get a
+  synthetic `_lN` binding) with a 1:1 line mapping, run in a web worker, and each
+  line's value is read back from the run's bindings.
+- If a line fails at runtime, it's flagged with `⚠` and dropped from the program,
+  then the rest re-runs — so one broken formula doesn't blank out the note.
+- Distributions show mean + 90% interval and Squiggle's 20-char unicode
+  sparkline. Runs use 500 samples with a fixed seed (deterministic, no jitter).
+
+## Not supported (v1)
+
+- Multi-line expressions — each line must be self-contained.
+- A syntactically broken line can't be told apart from prose, so it shows
+  nothing rather than an error (runtime errors on parseable lines *are* shown).
+- Assigning the same variable twice: both lines show the final value.
