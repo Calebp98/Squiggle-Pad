@@ -3,7 +3,9 @@ import { deleteNote, listNotes, readNote, writeNote, type NoteMeta } from "./api
 import { DistPanel } from "./distpanel";
 import { Editor } from "./editor";
 import { Evaluator } from "./evaluator";
+import { exportWithResults } from "./markdownexport";
 import { Sidebar } from "./sidebar";
+import type { LineResult } from "./types";
 
 const app = document.getElementById("app")!;
 app.innerHTML = `
@@ -13,18 +15,38 @@ app.innerHTML = `
       <div id="editor"></div>
       <aside id="distbar"></aside>
     </div>
-    <div id="statusbar"><span id="save-status"></span></div>
+    <div id="statusbar">
+      <button id="copy-md" title="Copy the note with computed results inline, for pasting elsewhere">Copy with results</button>
+      <span id="save-status"></span>
+    </div>
   </main>
 `;
 
 const editor = new Editor(document.getElementById("editor")!);
 const distPanel = new DistPanel(document.getElementById("distbar")!);
 const saveStatus = document.getElementById("save-status")!;
+const copyButton = document.getElementById("copy-md") as HTMLButtonElement;
+
+let lastResults: (LineResult | null)[] = [];
 
 const evaluator = new Evaluator((response) => {
+  lastResults = response.results;
   editor.setEval(response.results, response.varDefs);
   distPanel.render(response.distributions);
 });
+
+// --- Copy note with inline results ---------------------------------------
+async function copyWithResults(): Promise<void> {
+  const markdown = exportWithResults(editor.value, lastResults);
+  try {
+    await navigator.clipboard.writeText(markdown);
+    copyButton.textContent = "copied ✓";
+  } catch {
+    copyButton.textContent = "copy failed";
+  }
+  setTimeout(() => (copyButton.textContent = "Copy with results"), 1500);
+}
+copyButton.addEventListener("click", () => void copyWithResults());
 
 // --- Autosave -------------------------------------------------------------
 let currentNote: string | null = null;
@@ -83,7 +105,7 @@ async function openNote(name: string): Promise<void> {
   editor.setValue(content);
   sidebar.setActive(name);
   setStatus("saved");
-  evaluator.update(content);
+  evaluator.update(editor.value); // editor.value is marker-stripped
   editor.focus();
 }
 

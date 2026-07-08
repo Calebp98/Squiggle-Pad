@@ -13,6 +13,7 @@ import {
   varDefsField,
   varTooltip,
 } from "./livepreview";
+import { hasResults, stripResults } from "./markdownexport";
 import type { LineResult, VarDef } from "./types";
 
 // The URL of the markdown link at `pos`, if any. Walks up the syntax tree to the
@@ -47,6 +48,25 @@ function insertLink(view: EditorView): boolean {
   });
   return true;
 }
+
+// Strip inline result markers from pasted text so an exported note pasted back
+// in recalculates cleanly instead of accumulating stale values.
+const stripPastedResults = EditorView.domEventHandlers({
+  paste(event, view) {
+    const text = event.clipboardData?.getData("text/plain");
+    if (!text || !hasResults(text)) return false;
+    const cleaned = stripResults(text);
+    const range = view.state.selection.main;
+    view.dispatch({
+      changes: { from: range.from, to: range.to, insert: cleaned },
+      selection: { anchor: range.from + cleaned.length },
+      userEvent: "input.paste",
+      scrollIntoView: true,
+    });
+    event.preventDefault();
+    return true;
+  },
+});
 
 // Cmd/Ctrl+click a rendered link to open it in a new tab.
 const openLinks = EditorView.domEventHandlers({
@@ -89,6 +109,7 @@ export class Editor {
           markdown(),
           theme,
           openLinks,
+          stripPastedResults,
           varTooltip,
           EditorView.lineWrapping,
           resultsField,
@@ -116,7 +137,7 @@ export class Editor {
   setValue(text: string): void {
     this.suppress = true;
     this.view.dispatch({
-      changes: { from: 0, to: this.view.state.doc.length, insert: text },
+      changes: { from: 0, to: this.view.state.doc.length, insert: stripResults(text) },
       selection: { anchor: 0 },
       effects: [setResults.of([]), setVarDefs.of([])],
     });
