@@ -47,6 +47,9 @@ npm test           # vitest: line classification, formatting, full eval pipeline
   the raw syntax marks reveal only on the line your cursor is on. Prose is set in
   **Baskerville**; formula lines stay monospace.
 - **Cmd/Ctrl+click** a rendered link to open it in a new tab.
+- Prose words that match a **defined variable** get a faint dotted underline;
+  hover one for a popup with its value (or a mini distribution chart + mean/90%
+  interval).
 - Each note line is classified with Squiggle's standalone `parse()`: blank /
   `#` / `@` lines and anything that doesn't parse are **prose**; assignments and
   expressions are **squiggle**. A lone identifier only counts if it was assigned

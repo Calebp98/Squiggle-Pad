@@ -1,6 +1,6 @@
 // The right-hand bar: one card per named distribution, showing a small PDF
 // chart (with lightly labelled axes and a mean marker) and the variable name
-// underneath it.
+// underneath it. The chart builder is reused by the hover popup in the editor.
 import { compactNumber } from "./format";
 import type { DistSummary } from "./types";
 
@@ -13,20 +13,20 @@ interface Scale {
   py: (y: number) => number;
 }
 
-function scaleFor(xs: number[], ys: number[]): Scale {
+function scaleFor(xs: number[], ys: number[], w: number, h: number): Scale {
   const minX = xs[0];
   const spanX = xs[xs.length - 1] - minX || 1;
   const maxY = Math.max(...ys) || 1;
   return {
-    px: (x) => ((x - minX) / spanX) * W,
-    py: (y) => H - (y / maxY) * H,
+    px: (x) => ((x - minX) / spanX) * w,
+    py: (y) => h - (y / maxY) * h,
   };
 }
 
-function areaPath(xs: number[], ys: number[], s: Scale): string {
-  let d = `M 0 ${H}`;
+function areaPath(xs: number[], ys: number[], s: Scale, h: number): string {
+  let d = `M 0 ${h}`;
   for (let i = 0; i < xs.length; i++) d += ` L ${s.px(xs[i]).toFixed(1)} ${s.py(ys[i]).toFixed(1)}`;
-  return d + ` L ${W} ${H} Z`;
+  return d + ` L ${W} ${h} Z`;
 }
 
 function svgEl<K extends keyof SVGElementTagNameMap>(
@@ -36,6 +36,36 @@ function svgEl<K extends keyof SVGElementTagNameMap>(
   const el = document.createElementNS(SVG_NS, name);
   for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
   return el;
+}
+
+/** A standalone PDF chart (area + mean marker) for a distribution. */
+export function distChartSvg(d: DistSummary, h: number = H): SVGSVGElement {
+  const svg = svgEl("svg", {
+    class: "dist-chart",
+    viewBox: `0 0 ${W} ${h}`,
+    preserveAspectRatio: "none",
+  });
+  if (d.xs.length >= 2) {
+    const s = scaleFor(d.xs, d.ys, W, h);
+    svg.appendChild(svgEl("path", { class: "dist-area", d: areaPath(d.xs, d.ys, s, h) }));
+    if (isFinite(d.mean)) {
+      const mx = Math.max(0, Math.min(W, s.px(d.mean))).toFixed(1);
+      svg.appendChild(svgEl("line", { class: "dist-mean", x1: mx, y1: "0", x2: mx, y2: String(h) }));
+    }
+  }
+  return svg;
+}
+
+/** x-axis (domain min/max) tick-label row for a distribution. */
+export function distXAxis(d: DistSummary): HTMLElement {
+  const xaxis = document.createElement("div");
+  xaxis.className = "dist-xaxis";
+  const lo = document.createElement("span");
+  lo.textContent = d.xs.length ? compactNumber(d.xs[0]) : "";
+  const hi = document.createElement("span");
+  hi.textContent = d.xs.length ? compactNumber(d.xs[d.xs.length - 1]) : "";
+  xaxis.append(lo, hi);
+  return xaxis;
 }
 
 export class DistPanel {
@@ -59,7 +89,6 @@ export class DistPanel {
     const card = document.createElement("div");
     card.className = "dist-card";
 
-    // Plot area: rotated y-axis label + chart + x-axis tick labels.
     const plot = document.createElement("div");
     plot.className = "dist-plot";
 
@@ -69,33 +98,8 @@ export class DistPanel {
 
     const main = document.createElement("div");
     main.className = "dist-plot-main";
+    main.append(distChartSvg(d), distXAxis(d));
 
-    const svg = svgEl("svg", {
-      class: "dist-chart",
-      viewBox: `0 0 ${W} ${H}`,
-      preserveAspectRatio: "none",
-    });
-    if (d.xs.length >= 2) {
-      const s = scaleFor(d.xs, d.ys);
-      svg.appendChild(svgEl("path", { class: "dist-area", d: areaPath(d.xs, d.ys, s) }));
-      // Mean marker: a dashed vertical line at the mean.
-      if (isFinite(d.mean)) {
-        const mx = Math.max(0, Math.min(W, s.px(d.mean))).toFixed(1);
-        svg.appendChild(
-          svgEl("line", { class: "dist-mean", x1: mx, y1: "0", x2: mx, y2: String(H) })
-        );
-      }
-    }
-
-    const xaxis = document.createElement("div");
-    xaxis.className = "dist-xaxis";
-    const lo = document.createElement("span");
-    lo.textContent = d.xs.length ? compactNumber(d.xs[0]) : "";
-    const hi = document.createElement("span");
-    hi.textContent = d.xs.length ? compactNumber(d.xs[d.xs.length - 1]) : "";
-    xaxis.append(lo, hi);
-
-    main.append(svg, xaxis);
     plot.append(yLabel, main);
 
     const name = document.createElement("div");

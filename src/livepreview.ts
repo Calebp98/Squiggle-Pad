@@ -1,23 +1,28 @@
 // CodeMirror 6 live-preview: renders markdown formatting in place and hides the
 // raw syntax marks — except on the line the cursor is on, where marks reveal so
 // you can edit them (Obsidian-style). Squiggle lines are left as monospace code
-// and get their evaluated result rendered inline at the end of the line.
+// and get their evaluated result rendered inline. Prose words that match a
+// defined variable get a dotted underline and a hover popup with the value.
 import { syntaxTree } from "@codemirror/language";
 import { StateEffect, StateField, type Range } from "@codemirror/state";
 import {
   Decoration,
   type DecorationSet,
   EditorView,
+  hoverTooltip,
+  type Tooltip,
   ViewPlugin,
   type ViewUpdate,
   WidgetType,
 } from "@codemirror/view";
-import { formatResult } from "./format";
-import { classifyLines } from "./program";
-import type { LineResult } from "./types";
+import { distChartSvg } from "./distpanel";
+import { compactNumber, formatResult } from "./format";
+import { classifyLines, type ClassifiedLine } from "./program";
+import type { DistSummary, LineResult } from "./types";
 
-// --- Per-line results, injected from the evaluation worker ----------------
+// --- Evaluation output, injected from the worker --------------------------
 export const setResults = StateEffect.define<(LineResult | null)[]>();
+export const setDists = StateEffect.define<DistSummary[]>();
 
 export const resultsField = StateField.define<(LineResult | null)[]>({
   create: () => [],
@@ -26,6 +31,42 @@ export const resultsField = StateField.define<(LineResult | null)[]>({
     return value;
   },
 });
+
+export const distsField = StateField.define<DistSummary[]>({
+  create: () => [],
+  update(value, tr) {
+    for (const e of tr.effects) if (e.is(setDists)) return e.value;
+    return value;
+  },
+});
+
+// --- Variable lookup ------------------------------------------------------
+interface VarEntry {
+  value: LineResult | null;
+  dist?: DistSummary;
+}
+
+// Map of every defined variable name to its current value (and distribution
+// shape, if any), derived from the classified statement lines + eval output.
+function varMap(
+  classified: ClassifiedLine[],
+  results: (LineResult | null)[],
+  dists: DistSummary[]
+): Map<string, VarEntry> {
+  const distByName = new Map(dists.map((d) => [d.name, d]));
+  const map = new Map<string, VarEntry>();
+  for (const line of classified) {
+    if (line.kind === "statement" && line.bindingKey) {
+      map.set(line.bindingKey, {
+        value: results[line.index] ?? null,
+        dist: distByName.get(line.bindingKey),
+      });
+    }
+  }
+  return map;
+}
+
+const IDENT_RE = /[A-Za-z_][A-Za-z0-9_]*/g;
 
 // --- Inline result widget -------------------------------------------------
 class ResultWidget extends WidgetType {
@@ -104,7 +145,6 @@ function buildDecorations(view: EditorView): DecorationSet {
     return !!c && c.kind !== "prose";
   };
 
-  // Extend a range rightward over trailing spaces (so hiding "# " leaves no gap).
   const eatSpaces = (to: number): number => {
     let end = to;
     while (end < doc.length && doc.sliceString(end, end + 1) === " ") end++;
@@ -122,6 +162,30 @@ function buildDecorations(view: EditorView): DecorationSet {
     const res = results[c.index];
     if (res && res.kind !== "empty") {
       deco.push(Decoration.widget({ widget: new ResultWidget(res), side: 1 }).range(line.to));
+    }
+  }
+
+  // Variable references in prose: dotted underline for words that match a
+  // defined variable name.
+  const names = new Set(
+    classified.filter((c) => c.kind === "statement" && c.bindingKey).map((c) => c.bindingKey!)
+  );
+  if (names.size) {
+    for (const c of classified) {
+      if (c.kind !== "prose") continue;
+      const lineFrom = doc.line(c.index + 1).from;
+      const re = new RegExp(IDENT_RE.source, "g");
+      let m: RegExpExecArray | null;
+      while ((m = re.exec(c.text))) {
+        if (names.has(m[0])) {
+          deco.push(
+            Decoration.mark({ class: "cm-varref" }).range(
+              lineFrom + m.index,
+              lineFrom + m.index + m[0].length
+            )
+          );
+        }
+      }
     }
   }
 
@@ -191,14 +255,15 @@ export const livePreview = ViewPlugin.fromClass(
       this.decorations = buildDecorations(view);
     }
     update(update: ViewUpdate): void {
-      const resultsChanged =
-        update.startState.field(resultsField, false) !== update.state.field(resultsField, false);
+      const changed =
+        update.startState.field(resultsField, false) !== update.state.field(resultsField, false) ||
+        update.startState.field(distsField, false) !== update.state.field(distsField, false);
       if (
         update.docChanged ||
         update.selectionSet ||
         update.viewportChanged ||
         update.focusChanged ||
-        resultsChanged
+        changed
       ) {
         this.decorations = buildDecorations(update.view);
       }
@@ -206,3 +271,52 @@ export const livePreview = ViewPlugin.fromClass(
   },
   { decorations: (v) => v.decorations }
 );
+
+// --- Hover popup for variable references ----------------------------------
+function renderVarPopup(name: string, entry: VarEntry): HTMLElement {
+  const dom = document.createElement("div");
+  dom.className = "sq-popup";
+
+  const title = document.createElement("div");
+  title.className = "sq-popup-name";
+  title.textContent = name;
+  dom.appendChild(title);
+
+  if (entry.dist) {
+    dom.appendChild(distChartSvg(entry.dist, 46));
+    const stat = document.createElement("div");
+    stat.className = "sq-popup-stat";
+    stat.textContent = `mean ${compactNumber(entry.dist.mean)} · 90% ${compactNumber(
+      entry.dist.p5
+    )}–${compactNumber(entry.dist.p95)}`;
+    dom.appendChild(stat);
+  } else {
+    const v = document.createElement("div");
+    v.className = "sq-popup-value";
+    v.textContent = entry.value && entry.value.kind !== "empty" ? formatResult(entry.value) : "—";
+    dom.appendChild(v);
+  }
+  return dom;
+}
+
+export const varTooltip = hoverTooltip((view, pos): Tooltip | null => {
+  const { state } = view;
+  const classified = classifyLines(state.doc.toString());
+  const line = state.doc.lineAt(pos);
+  const c = classified[line.number - 1];
+  if (!c || c.kind !== "prose") return null; // only in prose
+
+  const word = state.wordAt(pos);
+  if (!word) return null;
+  const text = state.sliceDoc(word.from, word.to);
+
+  const entry = varMap(classified, state.field(resultsField), state.field(distsField)).get(text);
+  if (!entry) return null;
+
+  return {
+    pos: word.from,
+    end: word.to,
+    above: true,
+    create: () => ({ dom: renderVarPopup(text, entry) }),
+  };
+});

@@ -22,7 +22,7 @@ const distPanel = new DistPanel(document.getElementById("distbar")!);
 const saveStatus = document.getElementById("save-status")!;
 
 const evaluator = new Evaluator((response) => {
-  editor.setResults(response.results);
+  editor.setEval(response.results, response.distributions);
   distPanel.render(response.distributions);
 });
 

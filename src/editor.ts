@@ -5,8 +5,15 @@ import { markdown } from "@codemirror/lang-markdown";
 import { syntaxTree } from "@codemirror/language";
 import { EditorState } from "@codemirror/state";
 import { EditorView, keymap } from "@codemirror/view";
-import { livePreview, resultsField, setResults } from "./livepreview";
-import type { LineResult } from "./types";
+import {
+  distsField,
+  livePreview,
+  resultsField,
+  setDists,
+  setResults,
+  varTooltip,
+} from "./livepreview";
+import type { DistSummary, LineResult } from "./types";
 
 // The URL of the markdown link at `pos`, if any. Walks up the syntax tree to the
 // enclosing Link/URL node and reads its URL child.
@@ -60,8 +67,10 @@ export class Editor {
           markdown(),
           theme,
           openLinks,
+          varTooltip,
           EditorView.lineWrapping,
           resultsField,
+          distsField,
           livePreview,
           EditorView.updateListener.of((u) => {
             if (u.docChanged && !this.suppress) {
@@ -87,13 +96,13 @@ export class Editor {
     this.view.dispatch({
       changes: { from: 0, to: this.view.state.doc.length, insert: text },
       selection: { anchor: 0 },
-      effects: setResults.of([]),
+      effects: [setResults.of([]), setDists.of([])],
     });
     this.suppress = false;
   }
 
-  setResults(results: (LineResult | null)[]): void {
-    this.view.dispatch({ effects: setResults.of(results) });
+  setEval(results: (LineResult | null)[], distributions: DistSummary[]): void {
+    this.view.dispatch({ effects: [setResults.of(results), setDists.of(distributions)] });
   }
 
   focus(): void {

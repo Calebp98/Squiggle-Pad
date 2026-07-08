@@ -238,6 +238,50 @@ body {
   font-size: 14px;
 }
 
+/* Variable references in prose */
+.cm-varref {
+  text-decoration: underline dotted var(--muted);
+  text-underline-offset: 3px;
+  cursor: help;
+}
+
+/* --- Hover popup for variable references -------------------------------- */
+.cm-tooltip {
+  border: 1px solid var(--line) !important;
+  background: var(--bg) !important;
+  border-radius: 0;
+}
+
+.sq-popup {
+  padding: 8px 10px;
+  min-width: 168px;
+  max-width: 220px;
+}
+
+.sq-popup-name {
+  font-family: var(--font-mono);
+  font-weight: 700;
+  font-size: 12px;
+  margin-bottom: 6px;
+}
+
+.sq-popup .dist-chart {
+  height: 46px;
+}
+
+.sq-popup-stat {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--muted);
+  margin-top: 4px;
+}
+
+.sq-popup-value {
+  font-family: var(--font-mono);
+  font-weight: 700;
+  font-size: 15px;
+}
+
 /* Inline results */
 .cm-result-inline {
   font-family: var(--font-mono);
