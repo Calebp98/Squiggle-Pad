@@ -3,7 +3,7 @@
 export type LineResult =
   | { kind: "empty" }
   | { kind: "number"; value: number }
-  | { kind: "dist"; mean: number; p5: number; p95: number; sparkline: string }
+  | { kind: "dist"; mean: number; p5: number; p95: number; sparkline: string; distType?: string }
   | { kind: "bool"; value: boolean }
   | { kind: "string"; value: string }
   | { kind: "other"; text: string }

@@ -45,6 +45,26 @@ function distSummary(name: string, d: SqDistribution, env: Env): DistSummary {
   };
 }
 
+// Distribution constructors squiggle exposes by name.
+const DIST_CONSTRUCTORS = new Set([
+  "normal", "lognormal", "uniform", "beta", "gamma", "exponential", "cauchy",
+  "logistic", "triangular", "poisson", "bernoulli", "binomial", "pareto",
+  "mixture", "mx", "dirichlet",
+]);
+
+// Best-effort distribution family from the source expression. At runtime every
+// dist is a sample set, so the useful "kind" is what the author wrote: a named
+// constructor, a `lo to hi` range (lognormal for positive bounds, else normal),
+// or a derived sample set.
+function distFamily(lineText: string, p5: number): string {
+  const eq = lineText.indexOf("=");
+  const rhs = (eq >= 0 ? lineText.slice(eq + 1) : lineText).replace(/\/\/.*$/, "").trim();
+  const call = rhs.match(/^([A-Za-z][A-Za-z0-9]*)\s*\(/);
+  if (call && DIST_CONSTRUCTORS.has(call[1])) return call[1];
+  if (/\bto\b/.test(rhs)) return p5 > 0 ? "lognormal" : "normal";
+  return "sample set";
+}
+
 function extract(value: SqValue, env: Env): LineResult {
   switch (value.tag) {
     case "Number":
@@ -144,6 +164,7 @@ export async function evaluate(text: string, env: Env = DEFAULT_ENV): Promise<Ev
       continue;
     }
     const res = extract(value, env);
+    if (res.kind === "dist") res.distType = distFamily(line.text, res.p5);
     results.push(res);
     if (line.kind === "statement") {
       const dist = value.tag === "Dist" ? distSummary(line.bindingKey, value.value, env) : undefined;

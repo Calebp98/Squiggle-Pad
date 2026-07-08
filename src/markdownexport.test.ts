@@ -2,7 +2,14 @@ import { describe, expect, it } from "vitest";
 import { exportWithResults, hasResults, stripResults } from "./markdownexport";
 import type { LineResult } from "./types";
 
-const dist: LineResult = { kind: "dist", mean: 1100, p5: 990, p95: 1300, sparkline: "▂▅▇" };
+const dist: LineResult = {
+  kind: "dist",
+  mean: 1100,
+  p5: 990,
+  p95: 1300,
+  sparkline: "▂▅▇",
+  distType: "lognormal",
+};
 
 describe("exportWithResults", () => {
   it("appends a marker to computed lines and leaves prose/empty alone", () => {
@@ -15,10 +22,16 @@ describe("exportWithResults", () => {
     ];
     expect(exportWithResults(text, results).split("\n")).toEqual([
       "# Budget",
-      "flights = 400 to 600 {{= 1.1K (990–1.3K) ▂▅▇ }}",
+      "flights = 400 to 600 {{= 1.1K (90% CI 990–1.3K, lognormal) }}",
       "Some prose",
       "hotel = 480 {{= 480 }}",
     ]);
+  });
+
+  it("omits the histogram/sparkline from distribution exports", () => {
+    const out = exportWithResults("x = 400 to 600", [dist]);
+    expect(out).not.toContain("▂▅▇");
+    expect(out).toContain("90% CI");
   });
 });
 

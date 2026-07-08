@@ -51,8 +51,10 @@ npm test           # vitest: line classification, formatting, full eval pipeline
 - **Copy with results** (button in the status bar) copies the note as plain
   markdown with each computed value inlined in a `{{= … }}` marker — paste it
   into Google Docs, email, etc. and readers without the app still see the
-  results. Pasting an exported note back into the editor strips the markers and
-  recalculates, so results never accumulate.
+  results. Distributions export as their mean, 90% CI, and kind
+  (e.g. `494 (90% CI 397–587, lognormal)`) — no histogram. Pasting an exported
+  note back into the editor strips the markers and recalculates, so results
+  never accumulate.
 - Prose words that match a **variable defined earlier** get a faint dotted
   underline; hover one for a popup with its value (or a mini distribution chart
   + mean/90% interval). If the variable is reassigned later, the popup shows both
