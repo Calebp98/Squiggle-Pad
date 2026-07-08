@@ -10,8 +10,11 @@ import {
   type SqDict,
   type SqDistribution,
 } from "@quri/squiggle-lang";
+import { stripAnnotations } from "./annotations";
 import { assembleProgram, classifyLines, looksLikeMath } from "./program";
 import type { DistSummary, LineResult, VarDef } from "./types";
+import { formatUnit, type Unit } from "./units";
+import { inferLineUnit } from "./unitinfer";
 
 // Fewer samples while typing keeps each run well under the debounce window.
 // xyPointLength controls the resolution of the PDF curve shown in the right bar.
@@ -117,8 +120,17 @@ function firstLineOf(message: string): string {
   return line.length > 120 ? line.slice(0, 119) + "…" : line;
 }
 
-export async function evaluate(text: string, env: Env = DEFAULT_ENV): Promise<EvalOutput> {
-  const lines = classifyLines(text);
+export async function evaluate(
+  text: string,
+  env: Env = DEFAULT_ENV,
+  showUnits = true
+): Promise<EvalOutput> {
+  // Strip our `:unit` annotations before anything squiggle touches. For notes
+  // without annotations this is a no-op, so behaviour is unchanged.
+  const annotations = text.split("\n").map(stripAnnotations);
+  const cleanText = annotations.map((a) => a.clean).join("\n");
+
+  const lines = classifyLines(cleanText);
   const excluded = new Set<number>();
   const errorLines = new Map<number, string>();
   let bindings: SqDict | null = null;
@@ -144,6 +156,7 @@ export async function evaluate(text: string, env: Env = DEFAULT_ENV): Promise<Ev
 
   const results: (LineResult | null)[] = [];
   const varDefs: VarDef[] = [];
+  const unitEnv = new Map<string, Unit>();
   for (const line of lines) {
     if (errorLines.has(line.index)) {
       results.push({ kind: "error", message: errorLines.get(line.index)! });
@@ -165,6 +178,25 @@ export async function evaluate(text: string, env: Env = DEFAULT_ENV): Promise<Ev
     }
     const res = extract(value, env);
     if (res.kind === "dist") res.distType = distFamily(line.text, res.p5);
+
+    // Unit inference for this line, using units defined on earlier lines.
+    if (showUnits) {
+      const anno = annotations[line.index];
+      const u = inferLineUnit({
+        clean: anno.clean,
+        isStatement: line.kind === "statement",
+        literals: anno.literals,
+        declaredUnit: anno.declaredUnit,
+        env: unitEnv,
+      });
+      if (line.kind === "statement") unitEnv.set(line.bindingKey, u.unit);
+      if (res.kind === "number" || res.kind === "dist") {
+        const unitText = formatUnit(u.unit);
+        if (u.conflict) res.unit = { text: unitText, declared: u.declared, conflict: u.conflict };
+        else if (unitText) res.unit = { text: unitText, declared: u.declared };
+      }
+    }
+
     results.push(res);
     if (line.kind === "statement") {
       const dist = value.tag === "Dist" ? distSummary(line.bindingKey, value.value, env) : undefined;

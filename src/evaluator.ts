@@ -10,6 +10,8 @@ export class Evaluator {
   private latestApplied = -1;
   private timer: ReturnType<typeof setTimeout> | null = null;
   private readonly debounceMs: number;
+  private showUnits = true;
+  private lastText: string | null = null;
 
   constructor(onResults: ResultsHandler, debounceMs = 200) {
     this.debounceMs = debounceMs;
@@ -24,13 +26,26 @@ export class Evaluator {
     };
   }
 
+  private post(text: string): void {
+    const request: EvalRequest = {
+      generation: ++this.generation,
+      text,
+      showUnits: this.showUnits,
+    };
+    this.worker.postMessage(request);
+  }
+
   /** Schedule an evaluation of `text` after the debounce interval. */
   update(text: string): void {
+    this.lastText = text;
     if (this.timer) clearTimeout(this.timer);
-    this.timer = setTimeout(() => {
-      const request: EvalRequest = { generation: ++this.generation, text };
-      this.worker.postMessage(request);
-    }, this.debounceMs);
+    this.timer = setTimeout(() => this.post(text), this.debounceMs);
+  }
+
+  /** Toggle unit display; re-evaluates the current note immediately. */
+  setShowUnits(show: boolean): void {
+    this.showUnits = show;
+    if (this.lastText !== null) this.post(this.lastText);
   }
 
   dispose(): void {

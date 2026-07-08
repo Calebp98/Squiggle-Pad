@@ -15,10 +15,20 @@ import {
   type ViewUpdate,
   WidgetType,
 } from "@codemirror/view";
+import { stripAnnotations } from "./annotations";
 import { distChartSvg } from "./distpanel";
 import { compactNumber, formatResult } from "./format";
 import { classifyLines } from "./program";
 import type { LineResult, VarDef } from "./types";
+
+// Classify against annotation-stripped text (so `flights:$ = …` is recognised as
+// squiggle), but keep line indices aligned with the raw document for positioning.
+function cleanSource(text: string): string {
+  return text
+    .split("\n")
+    .map((l) => stripAnnotations(l).clean)
+    .join("\n");
+}
 
 // --- Evaluation output, injected from the worker --------------------------
 export const setResults = StateEffect.define<(LineResult | null)[]>();
@@ -73,6 +83,18 @@ class ResultWidget extends WidgetType {
       s.textContent = this.res.sparkline;
       wrap.appendChild(s);
     }
+    const unit = this.res.kind === "number" || this.res.kind === "dist" ? this.res.unit : undefined;
+    if (unit) {
+      const span = document.createElement("span");
+      if (unit.conflict) {
+        span.className = "cm-unit-conflict";
+        span.textContent = "⚠ " + unit.conflict;
+      } else {
+        span.className = unit.declared ? "cm-unit-declared" : "cm-unit-inferred";
+        span.textContent = unit.text;
+      }
+      wrap.appendChild(span);
+    }
     return wrap;
   }
 
@@ -113,7 +135,7 @@ function buildDecorations(view: EditorView): DecorationSet {
   }
 
   // Classify every line so we know which are squiggle (code) vs prose.
-  const classified = classifyLines(doc.toString());
+  const classified = classifyLines(cleanSource(doc.toString()));
   const squiggleLine = (line1: number): boolean => {
     const c = classified[line1 - 1];
     return !!c && c.kind !== "prose";
@@ -151,10 +173,11 @@ function buildDecorations(view: EditorView): DecorationSet {
   if (firstDef.size) {
     for (const c of classified) {
       if (c.kind !== "prose") continue;
-      const lineFrom = doc.line(c.index + 1).from;
+      const rawLine = doc.line(c.index + 1);
+      const lineFrom = rawLine.from;
       const re = new RegExp(IDENT_RE.source, "g");
       let m: RegExpExecArray | null;
-      while ((m = re.exec(c.text))) {
+      while ((m = re.exec(rawLine.text))) {
         const def = firstDef.get(m[0]);
         if (def !== undefined && def < c.index) {
           deco.push(
@@ -254,9 +277,22 @@ export const livePreview = ViewPlugin.fromClass(
 // --- Hover popup for variable references ----------------------------------
 // The value block for one definition: a mini chart for distributions, or the
 // formatted scalar/other value.
+function unitSpan(unit: NonNullable<Extract<LineResult, { kind: "number" }>["unit"]>): HTMLElement {
+  const span = document.createElement("span");
+  if (unit.conflict) {
+    span.className = "sq-popup-unit conflict";
+    span.textContent = "⚠ " + unit.conflict;
+  } else {
+    span.className = "sq-popup-unit " + (unit.declared ? "declared" : "inferred");
+    span.textContent = unit.text;
+  }
+  return span;
+}
+
 function valueBlock(def: VarDef): HTMLElement {
   const block = document.createElement("div");
   block.className = "sq-popup-block";
+  const unit = def.value.kind === "number" || def.value.kind === "dist" ? def.value.unit : undefined;
   if (def.dist) {
     block.appendChild(distChartSvg(def.dist, 42));
     const stat = document.createElement("div");
@@ -264,11 +300,13 @@ function valueBlock(def: VarDef): HTMLElement {
     stat.textContent = `mean ${compactNumber(def.dist.mean)} · 90% ${compactNumber(
       def.dist.p5
     )}–${compactNumber(def.dist.p95)}`;
+    if (unit) stat.appendChild(unitSpan(unit));
     block.appendChild(stat);
   } else {
     const v = document.createElement("div");
     v.className = "sq-popup-value";
     v.textContent = def.value.kind !== "empty" ? formatResult(def.value) : "—";
+    if (unit) v.appendChild(unitSpan(unit));
     block.appendChild(v);
   }
   return block;
@@ -305,7 +343,7 @@ function renderVarPopup(name: string, here: VarDef, final: VarDef): HTMLElement 
 
 export const varTooltip = hoverTooltip((view, pos): Tooltip | null => {
   const { state } = view;
-  const classified = classifyLines(state.doc.toString());
+  const classified = classifyLines(cleanSource(state.doc.toString()));
   const line = state.doc.lineAt(pos);
   const c = classified[line.number - 1];
   if (!c || c.kind !== "prose") return null; // only in prose

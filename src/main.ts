@@ -16,7 +16,10 @@ app.innerHTML = `
       <aside id="distbar"></aside>
     </div>
     <div id="statusbar">
-      <button id="copy-md" title="Copy the note with computed results inline, for pasting elsewhere">Copy with results</button>
+      <div class="statusbar-left">
+        <button id="copy-md" title="Copy the note with computed results inline, for pasting elsewhere">Copy with results</button>
+        <label id="units-label"><input type="checkbox" id="units-toggle" /> units</label>
+      </div>
       <span id="save-status"></span>
     </div>
   </main>
@@ -26,6 +29,7 @@ const editor = new Editor(document.getElementById("editor")!);
 const distPanel = new DistPanel(document.getElementById("distbar")!);
 const saveStatus = document.getElementById("save-status")!;
 const copyButton = document.getElementById("copy-md") as HTMLButtonElement;
+const unitsToggle = document.getElementById("units-toggle") as HTMLInputElement;
 
 let lastResults: (LineResult | null)[] = [];
 
@@ -33,6 +37,15 @@ const evaluator = new Evaluator((response) => {
   lastResults = response.results;
   editor.setEval(response.results, response.varDefs);
   distPanel.render(response.distributions);
+});
+
+// Units on/off (persisted). Set before the first evaluation on boot.
+const showUnits = localStorage.getItem("sqpad-units") !== "off";
+unitsToggle.checked = showUnits;
+evaluator.setShowUnits(showUnits);
+unitsToggle.addEventListener("change", () => {
+  localStorage.setItem("sqpad-units", unitsToggle.checked ? "on" : "off");
+  evaluator.setShowUnits(unitsToggle.checked);
 });
 
 // --- Copy note with inline results ---------------------------------------

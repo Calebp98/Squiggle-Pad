@@ -78,6 +78,36 @@ describe("evaluate", () => {
     ]);
   });
 
+  it("infers units through a chain of definitions", async () => {
+    const note = [
+      "flights:$ = 300 to 900",
+      "days:day = 7",
+      "food = days * 2 * 10:$/day",
+      "food_per_day = food / days",
+      "a = food_per_day * 2",
+    ].join("\n");
+    const { results } = await evaluate(note);
+    const unit = (i: number) => {
+      const r = results[i];
+      return r && (r.kind === "number" || r.kind === "dist") ? r.unit : undefined;
+    };
+    expect(unit(0)).toMatchObject({ text: "$", declared: true }); // flights, annotated
+    expect(unit(1)).toMatchObject({ text: "day", declared: true }); // days, annotated
+    expect(unit(2)).toMatchObject({ text: "$", declared: false }); // food, inferred
+    expect(unit(3)).toMatchObject({ text: "$/day", declared: false }); // food_per_day
+    expect(unit(4)).toMatchObject({ text: "$/day", declared: false }); // a
+  });
+
+  it("flags a unit conflict when adding incompatible units", async () => {
+    const note = ["cost:$ = 5", "days:day = 7", "bad = cost + days"].join("\n");
+    const { results } = await evaluate(note);
+    const r = results[2];
+    const unit = r && r.kind === "number" ? r.unit : undefined;
+    expect(unit?.conflict).toBeTruthy();
+    // Value still computes (squiggle ignores our units).
+    expect(r).toMatchObject({ kind: "number", value: 12 });
+  });
+
   it("collects named distributions with shape points for the right bar", async () => {
     const note = ["flights = 400 to 600", "hotel = 120 * 4", "total = flights + hotel"].join("\n");
     const { distributions } = await evaluate(note);
