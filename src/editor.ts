@@ -1,28 +1,75 @@
-// The editing surface: a plain <textarea> on the left and a scroll-synced,
-// line-aligned results column on the right. Both share identical monospace
-// metrics so row N of results sits exactly beside line N of the textarea.
-import { formatResult } from "./format";
+// The editing surface: a CodeMirror 6 view with markdown live-preview and inline
+// squiggle results. Exposes a small facade so main.ts doesn't touch CM internals.
+import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
+import { markdown } from "@codemirror/lang-markdown";
+import { syntaxTree } from "@codemirror/language";
+import { EditorState } from "@codemirror/state";
+import { EditorView, keymap } from "@codemirror/view";
+import { livePreview, resultsField, setResults } from "./livepreview";
 import type { LineResult } from "./types";
 
+// The URL of the markdown link at `pos`, if any. Walks up the syntax tree to the
+// enclosing Link/URL node and reads its URL child.
+function linkUrlAt(state: EditorState, pos: number): string | null {
+  let node: ReturnType<typeof syntaxTree>["topNode"] | null = syntaxTree(state).resolve(pos, 1);
+  while (node && node.name !== "Link" && node.name !== "URL") node = node.parent;
+  if (!node) return null;
+  if (node.name === "URL") return state.sliceDoc(node.from, node.to);
+  const url = node.getChild("URL");
+  return url ? state.sliceDoc(url.from, url.to) : null;
+}
+
+// Cmd/Ctrl+click a rendered link to open it in a new tab.
+const openLinks = EditorView.domEventHandlers({
+  mousedown(event, view) {
+    if (!(event.metaKey || event.ctrlKey) || event.button !== 0) return false;
+    const pos = view.posAtCoords({ x: event.clientX, y: event.clientY });
+    if (pos == null) return false;
+    const url = linkUrlAt(view.state, pos);
+    if (!url) return false;
+    window.open(/^\w+:/.test(url) ? url : `https://${url}`, "_blank", "noopener,noreferrer");
+    event.preventDefault();
+    return true;
+  },
+});
+
+// Font/precedence live in a CM theme so they beat CodeMirror's base theme
+// (which otherwise forces monospace on .cm-scroller). Everything else is in
+// style.css, keyed on the classes our decorations add.
+const SERIF = "'Baskerville','Libre Baskerville','Baskerville Old Face',Georgia,serif";
+const MONO = "'SF Mono','JetBrains Mono',Menlo,Consolas,monospace";
+const theme = EditorView.theme({
+  "&": { height: "100%", backgroundColor: "#fff", color: "#000", fontSize: "17px" },
+  ".cm-scroller": { fontFamily: SERIF, lineHeight: "1.65" },
+  ".cm-line.cm-squiggle": { fontFamily: MONO, fontSize: "14px" },
+});
+
 export class Editor {
-  readonly textarea: HTMLTextAreaElement;
-  private readonly results: HTMLDivElement;
+  private view: EditorView;
   private onInput?: (text: string) => void;
+  private suppress = false;
 
   constructor(root: HTMLElement) {
-    root.classList.add("editor");
-    root.innerHTML = `
-      <textarea class="editor-input" spellcheck="false" wrap="off"
-        autocapitalize="off" autocomplete="off" autocorrect="off"></textarea>
-      <div class="editor-results" aria-hidden="true"></div>
-    `;
-    this.textarea = root.querySelector(".editor-input")!;
-    this.results = root.querySelector(".editor-results")!;
-
-    this.textarea.addEventListener("input", () => this.onInput?.(this.textarea.value));
-    // Mirror vertical scroll so result rows track their lines.
-    this.textarea.addEventListener("scroll", () => {
-      this.results.scrollTop = this.textarea.scrollTop;
+    this.view = new EditorView({
+      parent: root,
+      state: EditorState.create({
+        doc: "",
+        extensions: [
+          history(),
+          keymap.of([...defaultKeymap, ...historyKeymap]),
+          markdown(),
+          theme,
+          openLinks,
+          EditorView.lineWrapping,
+          resultsField,
+          livePreview,
+          EditorView.updateListener.of((u) => {
+            if (u.docChanged && !this.suppress) {
+              this.onInput?.(this.view.state.doc.toString());
+            }
+          }),
+        ],
+      }),
     });
   }
 
@@ -31,51 +78,25 @@ export class Editor {
   }
 
   get value(): string {
-    return this.textarea.value;
+    return this.view.state.doc.toString();
   }
 
-  /** Load note text without firing the change handler (avoids a save loop). */
+  /** Replace the whole document without firing onChange (avoids a save loop). */
   setValue(text: string): void {
-    this.textarea.value = text;
-    this.results.replaceChildren();
-    this.results.scrollTop = this.textarea.scrollTop = 0;
+    this.suppress = true;
+    this.view.dispatch({
+      changes: { from: 0, to: this.view.state.doc.length, insert: text },
+      selection: { anchor: 0 },
+      effects: setResults.of([]),
+    });
+    this.suppress = false;
+  }
+
+  setResults(results: (LineResult | null)[]): void {
+    this.view.dispatch({ effects: setResults.of(results) });
   }
 
   focus(): void {
-    this.textarea.focus();
-  }
-
-  /** Render one result row per note line, aligned by index. */
-  render(results: (LineResult | null)[]): void {
-    const lineCount = this.textarea.value.split("\n").length;
-    const rows: HTMLElement[] = [];
-    for (let i = 0; i < lineCount; i++) {
-      const row = document.createElement("div");
-      row.className = "result-row";
-      const r = results[i];
-      if (r && r.kind !== "empty") {
-        const text = formatResult(r);
-        if (r.kind === "error") {
-          const span = document.createElement("span");
-          span.className = "result-error";
-          span.textContent = text;
-          row.appendChild(span);
-        } else {
-          const val = document.createElement("span");
-          val.className = "result-value";
-          val.textContent = text;
-          row.appendChild(val);
-          if (r.kind === "dist" && r.sparkline) {
-            const spark = document.createElement("span");
-            spark.className = "result-spark";
-            spark.textContent = r.sparkline;
-            row.appendChild(spark);
-          }
-        }
-      }
-      rows.push(row);
-    }
-    this.results.replaceChildren(...rows);
-    this.results.scrollTop = this.textarea.scrollTop;
+    this.view.focus();
   }
 }

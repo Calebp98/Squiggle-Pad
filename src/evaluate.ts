@@ -2,13 +2,47 @@
 // it, and extract a per-line result — with a demote-and-retry loop so one broken
 // formula doesn't blank out the rest of the note. Pure of any worker/DOM glue,
 // so it runs in node and is directly testable.
-import { run, defaultEnvironment, type Env, type SqValue, type SqDict } from "@quri/squiggle-lang";
+import {
+  run,
+  defaultEnvironment,
+  type Env,
+  type SqValue,
+  type SqDict,
+  type SqDistribution,
+} from "@quri/squiggle-lang";
 import { assembleProgram, classifyLines, looksLikeMath } from "./program";
-import type { LineResult } from "./types";
+import type { DistSummary, LineResult } from "./types";
 
 // Fewer samples while typing keeps each run well under the debounce window.
-const DEFAULT_ENV: Env = { ...defaultEnvironment, sampleCount: 500 };
+// xyPointLength controls the resolution of the PDF curve shown in the right bar.
+const DEFAULT_ENV: Env = { ...defaultEnvironment, sampleCount: 500, xyPointLength: 100 };
 const MAX_RETRIES = 5;
+
+export interface EvalOutput {
+  results: (LineResult | null)[];
+  distributions: DistSummary[];
+}
+
+function distShape(d: SqDistribution, env: Env): { xs: number[]; ys: number[] } {
+  const ps = d.pointSet(env);
+  if (!ps.ok) return { xs: [], ys: [] };
+  const cont = ps.value.asShape().continuous;
+  return { xs: cont.map((p) => p.x), ys: cont.map((p) => p.y) };
+}
+
+function distSummary(name: string, d: SqDistribution, env: Env): DistSummary {
+  const p5 = d.inv(env, 0.05);
+  const p95 = d.inv(env, 0.95);
+  const { xs, ys } = distShape(d, env);
+  return {
+    name,
+    mean: d.mean(env),
+    p5: p5.ok ? p5.value : NaN,
+    p95: p95.ok ? p95.value : NaN,
+    xs,
+    ys,
+  };
+}
 
 function extract(value: SqValue, env: Env): LineResult {
   switch (value.tag) {
@@ -62,10 +96,7 @@ function firstLineOf(message: string): string {
   return line.length > 120 ? line.slice(0, 119) + "…" : line;
 }
 
-export async function evaluate(
-  text: string,
-  env: Env = DEFAULT_ENV
-): Promise<(LineResult | null)[]> {
+export async function evaluate(text: string, env: Env = DEFAULT_ENV): Promise<EvalOutput> {
   const lines = classifyLines(text);
   const excluded = new Set<number>();
   const errorLines = new Map<number, string>();
@@ -90,7 +121,7 @@ export async function evaluate(
     }
   }
 
-  return lines.map((line) => {
+  const results = lines.map((line): LineResult | null => {
     if (errorLines.has(line.index)) {
       return { kind: "error", message: errorLines.get(line.index)! };
     }
@@ -100,4 +131,18 @@ export async function evaluate(
     const value = bindings.get(line.bindingKey);
     return value ? extract(value, env) : null;
   });
+
+  // Right-bar entries: named-variable assignments whose value is a distribution.
+  const distributions: DistSummary[] = [];
+  if (bindings) {
+    for (const line of lines) {
+      if (line.kind !== "statement" || !line.bindingKey || excluded.has(line.index)) continue;
+      const value = bindings.get(line.bindingKey);
+      if (value && value.tag === "Dist") {
+        distributions.push(distSummary(line.bindingKey, value.value, env));
+      }
+    }
+  }
+
+  return { results, distributions };
 }

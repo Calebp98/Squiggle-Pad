@@ -1,5 +1,6 @@
 import "./style.css";
 import { deleteNote, listNotes, readNote, writeNote, type NoteMeta } from "./api";
+import { DistPanel } from "./distpanel";
 import { Editor } from "./editor";
 import { Evaluator } from "./evaluator";
 import { Sidebar } from "./sidebar";
@@ -8,16 +9,21 @@ const app = document.getElementById("app")!;
 app.innerHTML = `
   <aside id="sidebar"></aside>
   <main id="main">
-    <div id="editor"></div>
+    <div id="workspace">
+      <div id="editor"></div>
+      <aside id="distbar"></aside>
+    </div>
     <div id="statusbar"><span id="save-status"></span></div>
   </main>
 `;
 
 const editor = new Editor(document.getElementById("editor")!);
+const distPanel = new DistPanel(document.getElementById("distbar")!);
 const saveStatus = document.getElementById("save-status")!;
 
 const evaluator = new Evaluator((response) => {
-  editor.render(response.results);
+  editor.setResults(response.results);
+  distPanel.render(response.distributions);
 });
 
 // --- Autosave -------------------------------------------------------------
@@ -126,14 +132,21 @@ async function boot(): Promise<void> {
 
 const WELCOME = `# Squiggle Pad
 
-Type prose freely. Any line that is valid squiggle shows a live result.
+Write **markdown** freely — it renders as you type. Any line that is valid
+*squiggle* shows a live result, and every distribution appears in the bar on
+the right.
+
+## Trip budget
+
+- flights and hotel are the big unknowns
+- meals are a rough guess
 
 flights = 400 to 600
 hotel = 120 * 4
 meals = (30 to 60) * 4
 total = flights + hotel + meals
 
-Probably fine if it stays under 1500.
+> Probably fine if it stays under 1500.
 `;
 
 void boot();
