@@ -46,7 +46,8 @@ npm test           # vitest: line classification, formatting, full eval pipeline
   italic, inline code, bullet lists, blockquotes, and links render in place, and
   the raw syntax marks reveal only on the line your cursor is on. Prose is set in
   **Baskerville**; formula lines stay monospace.
-- **Cmd/Ctrl+click** a rendered link to open it in a new tab.
+- **Cmd/Ctrl+K** inserts a markdown link (wrapping the selection as the link
+  text); **Cmd/Ctrl+click** a rendered link to open it in a new tab.
 - Prose words that match a **variable defined earlier** get a faint dotted
   underline; hover one for a popup with its value (or a mini distribution chart
   + mean/90% interval). If the variable is reassigned later, the popup shows both

@@ -26,6 +26,28 @@ function linkUrlAt(state: EditorState, pos: number): string | null {
   return url ? state.sliceDoc(url.from, url.to) : null;
 }
 
+// Cmd/Ctrl+K: insert a markdown link, wrapping the selection as the link text.
+function insertLink(view: EditorView): boolean {
+  const { state } = view;
+  const range = state.selection.main;
+  const selected = state.sliceDoc(range.from, range.to);
+  const input = window.prompt("Link URL:", "");
+  if (input == null) return true; // cancelled — still swallow the keystroke
+  const url = input.trim();
+  if (!url) return true;
+  const href = /^\w+:/.test(url) ? url : `https://${url}`;
+  const label = selected || url;
+  const insert = `[${label}](${href})`;
+  view.dispatch({
+    changes: { from: range.from, to: range.to, insert },
+    // Put the cursor inside the link text so it's easy to edit.
+    selection: { anchor: range.from + 1, head: range.from + 1 + label.length },
+    userEvent: "input",
+    scrollIntoView: true,
+  });
+  return true;
+}
+
 // Cmd/Ctrl+click a rendered link to open it in a new tab.
 const openLinks = EditorView.domEventHandlers({
   mousedown(event, view) {
@@ -63,7 +85,7 @@ export class Editor {
         doc: "",
         extensions: [
           history(),
-          keymap.of([...defaultKeymap, ...historyKeymap]),
+          keymap.of([{ key: "Mod-k", run: insertLink }, ...defaultKeymap, ...historyKeymap]),
           markdown(),
           theme,
           openLinks,
