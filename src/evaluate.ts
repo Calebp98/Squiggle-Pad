@@ -11,8 +11,8 @@ import {
   type SqDistribution,
 } from "@quri/squiggle-lang";
 import { stripAnnotations } from "./annotations";
-import { assembleProgram, classifyLines, looksLikeMath } from "./program";
-import type { DistSummary, LineResult, VarDef } from "./types";
+import { assembleProgram, classifyLines, findInlineExprs, looksLikeMath } from "./program";
+import type { DistSummary, InlineResult, LineResult, VarDef } from "./types";
 import { formatUnit, type Unit } from "./units";
 import { inferLineUnit } from "./unitinfer";
 
@@ -25,6 +25,7 @@ export interface EvalOutput {
   results: (LineResult | null)[];
   distributions: DistSummary[];
   varDefs: VarDef[];
+  inlineResults: InlineResult[];
 }
 
 function distShape(d: SqDistribution, env: Env): { xs: number[]; ys: number[] } {
@@ -131,12 +132,21 @@ export async function evaluate(
   const cleanText = annotations.map((a) => a.clean).join("\n");
 
   const lines = classifyLines(cleanText);
+
+  // Inline `=expr` spans inside prose lines, evaluated in note context.
+  const inlineExprs = new Map<number, string[]>();
+  for (const line of lines) {
+    if (line.kind !== "prose") continue;
+    const found = findInlineExprs(line.text);
+    if (found.length) inlineExprs.set(line.index, found.map((f) => f.expr));
+  }
+
   const excluded = new Set<number>();
   const errorLines = new Map<number, string>();
   let bindings: SqDict | null = null;
 
   for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
-    const code = assembleProgram(lines, excluded);
+    const code = assembleProgram(lines, excluded, inlineExprs);
     if (code.trim() === "") break;
     const output = await run(code, { environment: env });
 
@@ -211,5 +221,17 @@ export async function evaluate(
     .filter((vd) => vd.dist)
     .map((vd) => vd.dist!);
 
-  return { results, distributions, varDefs };
+  // Inline `=expr` results, read from their synthetic `_e{line}_{k}` bindings.
+  const inlineResults: InlineResult[] = [];
+  if (bindings) {
+    for (const [line, exprs] of inlineExprs) {
+      if (excluded.has(line)) continue;
+      exprs.forEach((_, index) => {
+        const v = bindings!.get(`_e${line}_${index}`);
+        if (v) inlineResults.push({ line, index, result: extract(v, env) });
+      });
+    }
+  }
+
+  return { results, distributions, varDefs, inlineResults };
 }

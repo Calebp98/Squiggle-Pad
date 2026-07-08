@@ -108,6 +108,18 @@ describe("evaluate", () => {
     expect(r).toMatchObject({ kind: "number", value: 12 });
   });
 
+  it("evaluates inline `=expr` spans embedded in prose", async () => {
+    const note = [
+      "flights = 400",
+      "hotel = 540",
+      "The trip is `=flights + hotel` total, or `=flights * 2` for two.",
+    ].join("\n");
+    const { inlineResults } = await evaluate(note);
+    expect(inlineResults).toHaveLength(2);
+    expect(inlineResults[0]).toMatchObject({ line: 2, index: 0, result: { kind: "number", value: 940 } });
+    expect(inlineResults[1]).toMatchObject({ line: 2, index: 1, result: { kind: "number", value: 800 } });
+  });
+
   it("collects named distributions with shape points for the right bar", async () => {
     const note = ["flights = 400 to 600", "hotel = 120 * 4", "total = flights + hotel"].join("\n");
     const { distributions } = await evaluate(note);

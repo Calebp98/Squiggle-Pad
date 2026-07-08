@@ -35,7 +35,7 @@ let lastResults: (LineResult | null)[] = [];
 
 const evaluator = new Evaluator((response) => {
   lastResults = response.results;
-  editor.setEval(response.results, response.varDefs);
+  editor.setEval(response.results, response.varDefs, response.inlineResults);
   distPanel.render(response.distributions);
 });
 
